@@ -1,0 +1,1 @@
+{"background_color":"#fffafc","description":"チェキ・予定・チケット・ポーズガチャ・おみくじを管理する推し活アプリ。データは端末に保存されます。","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"icon.svg","type":"image/svg+xml"}],"lang":"ja","name":"推し活管理アプリ","scope":"./","short_name":"推し活","start_url":"./","theme_color":"#fffafc"}

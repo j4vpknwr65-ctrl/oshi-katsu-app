@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#fffafc" />
+    <meta name="description" content="チェキ・写真・動画、チケット・予定、推してから何日、ポーズガチャとおみくじを管理する推し活アプリ。データは各ユーザーの端末に保存されます。" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="推し活" />
+    <title>推し活管理アプリ</title>
+    <link rel="stylesheet" href="assets/app.css" />
+    <script src="assets-img-1.js"></script>
+    <script src="assets-img-2.js"></script>
+    <script src="assets-img-3.js"></script>
+    <script src="assets/img-rewrite.js"></script>
+  </head>
+  <body>
+    <div data-app-root=""></div>
+    <noscript><p style="padding:24px;font-family:sans-serif">このアプリを使うにはJavaScriptを有効にしてください。</p></noscript>
+    <script src="assets/app.js" defer></script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("sw.js").catch(function () {});
+        });
+      }
+    </script>
+  </body>
+</html>

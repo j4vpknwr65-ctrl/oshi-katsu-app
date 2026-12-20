@@ -1,0 +1,707 @@
+/* Google Calendar linkage for the public version.
+   Each visitor links their OWN Google account (read-only) via Google
+   Identity Services, or imports an .ics export from their own calendar.
+   Events are merged into the same on-device store the app already uses
+   (IndexedDB "oshi-katsu-local" / "store-v1"); nothing is sent anywhere
+   except Google's own API with the visitor's access token, which is kept
+   in memory only and never stored. */
+(function () {
+  "use strict";
+
+  /* App owner: paste the OAuth Web Client ID here to enable one-tap
+     linking for every visitor. Until then, a Client ID saved in Settings
+     (this device only) or .ics import can be used. */
+  var BUILTIN_CLIENT_ID = "";
+  var LS_CLIENT_ID = "oshi-gcal-client-id";
+  var LS_LAST_SYNC = "oshi-gcal-last-sync";
+  var LS_ONLY_LIVE = "oshi-gcal-only-live";
+  var SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+  var accessToken = null;
+  var busy = false;
+
+  function clientId() {
+    try {
+      return (localStorage.getItem(LS_CLIENT_ID) || "").trim() || BUILTIN_CLIENT_ID;
+    } catch (e) {
+      return BUILTIN_CLIENT_ID;
+    }
+  }
+  function onlyLive() {
+    try {
+      return localStorage.getItem(LS_ONLY_LIVE) !== "0";
+    } catch (e) {
+      return true;
+    }
+  }
+
+  /* ---------- on-device store ---------- */
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open("oshi-katsu-local", 1);
+      req.onupgradeneeded = function () {
+        req.result.createObjectStore("kv");
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+  function loadStore() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var req = db.transaction("kv", "readonly").objectStore("kv").get("store-v1");
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+  function saveStore(store) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("kv", "readwrite");
+        tx.objectStore("kv").put(store, "store-v1");
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  /* ---------- date helpers (Asia/Tokyo) ---------- */
+  function jstParts(date) {
+    var fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hour12: false
+    });
+    var parts = {};
+    fmt.formatToParts(date).forEach(function (p) { parts[p.type] = p.value; });
+    var hour = parts.hour === "24" ? "00" : parts.hour;
+    return {
+      date: parts.year + "-" + parts.month + "-" + parts.day,
+      time: hour + ":" + parts.minute
+    };
+  }
+  function todayJst() { return jstParts(new Date()).date; }
+  function addDays(dateStr, days) {
+    var d = new Date(dateStr + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+
+  /* ---------- event shaping ---------- */
+  var LIVE_WORDS = ["ライブ", "公演", "ワンマン", "生誕", "招待", "オフ会", "イベント",
+    "フェス", "物販", "チェキ", "撮影会", "握手会", "現場", "対バン", "定期公演",
+    "卒業公演", "デビュー", "リリイベ", "リリースイベント", "特典会", "サイン会"];
+  function isLiveEvent(ev, oshiNames) {
+    var hay = ev.title + " " + (ev.venue || "") + " " + (ev.memo || "");
+    for (var i = 0; i < LIVE_WORDS.length; i++) {
+      if (hay.indexOf(LIVE_WORDS[i]) !== -1) return true;
+    }
+    for (var j = 0; j < oshiNames.length; j++) {
+      if (oshiNames[j] && hay.indexOf(oshiNames[j]) !== -1) return true;
+    }
+    return false;
+  }
+  function parseOpenStart(memo, fallbackStart) {
+    var open = "", start = fallbackStart || "";
+    var m = /開場\s*[:：]?\s*(\d{1,2})[:：](\d{2})/.exec(memo || "");
+    if (m) open = ("0" + m[1]).slice(-2) + ":" + m[2];
+    var s = /開演\s*[:：]?\s*(\d{1,2})[:：](\d{2})/.exec(memo || "");
+    if (s) start = ("0" + s[1]).slice(-2) + ":" + s[2];
+    return { openTime: open, startTime: start };
+  }
+  function parsePrice(text) {
+    var m = /(?:チケット|前売|当日|料金|代金)?\s*[:：]?\s*[¥￥]?\s*([0-9][0-9,]{2,})\s*円/.exec(text || "");
+    if (!m) return null;
+    var n = parseInt(m[1].replace(/,/g, ""), 10);
+    return isFinite(n) && n > 0 && n <= 10000000 ? n : null;
+  }
+  function parsePurchased(text) {
+    return /(予約済|購入済|受領済|発券済|当選|チケット確保)/.test(text || "");
+  }
+
+  /* Merge normalized events into plans. Mirrors the private version:
+     hand-typed and hand-edited plans are never overwritten, hidden
+     calendar plans stay hidden, duplicates are adopted not doubled. */
+  function mergeEvents(store, events, opts) {
+    var today = todayJst();
+    var oshiNames = [];
+    (store.oshi || []).forEach(function (o) {
+      if (o.name) oshiNames.push(o.name);
+      if (o.groupName) oshiNames.push(o.groupName);
+    });
+    var hidden = {};
+    (store.hiddenCalendarKeys || []).forEach(function (k) { hidden[k] = true; });
+    var byExternal = {};
+    store.plans.forEach(function (p) { if (p.externalId) byExternal[p.externalId] = p; });
+
+    var added = 0, updated = 0, skipped = 0;
+    var seenExternal = {};
+    events.forEach(function (ev) {
+      if (!ev.title || !ev.date) { skipped++; return; }
+      if (opts.onlyLive && !isLiveEvent(ev, oshiNames)) { skipped++; return; }
+      if (hidden[ev.date + "|" + ev.title]) { skipped++; return; }
+      seenExternal[ev.externalId] = true;
+      var times = parseOpenStart(ev.memo, ev.startTime);
+      var oshiId = null;
+      (store.oshi || []).forEach(function (o) {
+        if (oshiId) return;
+        var hay = ev.title + " " + (ev.memo || "");
+        if ((o.name && hay.indexOf(o.name) !== -1) ||
+            (o.groupName && hay.indexOf(o.groupName) !== -1)) oshiId = o.id;
+      });
+      var found = byExternal[ev.externalId];
+      if (found) {
+        if (found.source === "manual" || found.userEdited) { skipped++; return; }
+        found.title = ev.title.slice(0, 100);
+        found.date = ev.date;
+        found.openTime = times.openTime;
+        found.startTime = times.startTime;
+        found.venue = (ev.venue || "").slice(0, 100);
+        found.memo = (ev.memo || "").slice(0, 500);
+        if (oshiId) found.oshiId = oshiId;
+        var price = parsePrice(ev.memo + " " + ev.title);
+        if (price !== null) found.price = price;
+        updated++;
+        return;
+      }
+      var twin = null;
+      store.plans.forEach(function (p) {
+        if (twin) return;
+        if (p.source === "manual" && !p.externalId && p.date === ev.date &&
+            p.title.replace(/\s+/g, "") === ev.title.replace(/\s+/g, "")) twin = p;
+      });
+      if (twin) {
+        twin.externalId = ev.externalId;
+        byExternal[ev.externalId] = twin;
+        skipped++;
+        return;
+      }
+      var plan = {
+        id: store.nextIds.plan++,
+        kind: "ticket",
+        oshiId: oshiId,
+        title: ev.title.slice(0, 100),
+        date: ev.date,
+        openTime: times.openTime,
+        startTime: times.startTime,
+        venue: (ev.venue || "").slice(0, 100),
+        price: parsePrice(ev.memo + " " + ev.title),
+        seat: "",
+        status: "",
+        ticketPurchased: parsePurchased(ev.title + " " + (ev.memo || "")),
+        memo: (ev.memo || "").slice(0, 500),
+        source: "calendar",
+        userEdited: false,
+        externalId: ev.externalId
+      };
+      store.plans.push(plan);
+      byExternal[ev.externalId] = plan;
+      added++;
+    });
+
+    var removed = 0;
+    if (opts.pruneVanished) {
+      store.plans = store.plans.filter(function (p) {
+        var vanish = p.source === "calendar" && !p.userEdited &&
+          p.date >= today && p.externalId &&
+          p.externalId.indexOf(opts.prunePrefix || "gcal:") === 0 &&
+          !seenExternal[p.externalId] &&
+          (!opts.onlyLive || true);
+        if (vanish) removed++;
+        return !vanish;
+      });
+    }
+    store.calendarSync = {
+      running: false, state: "done", label: "Googleカレンダー",
+      message: added + "件追加・" + updated + "件更新",
+      updatedAt: new Date().toISOString()
+    };
+    return { added: added, updated: updated, removed: removed, skipped: skipped };
+  }
+
+  function finishSync(result, tab) {
+    try { localStorage.setItem(LS_LAST_SYNC, new Date().toISOString()); } catch (e) {}
+    var msg = "Googleカレンダー連携完了：" + result.added + "件追加、" +
+      result.updated + "件更新" +
+      (result.removed ? "、" + result.removed + "件削除" : "") +
+      "。予定に反映します…";
+    setStatus(msg, false);
+    try { sessionStorage.setItem("oshi-open-tab", tab || "schedule"); } catch (e) {}
+    setTimeout(function () { location.reload(); }, 1100);
+  }
+
+  /* ---------- Google OAuth + Calendar API ---------- */
+  function loadGis() {
+    return new Promise(function (resolve, reject) {
+      if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+        resolve(); return;
+      }
+      var s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error("Googleのログイン画面を読み込めませんでした")); };
+      document.head.appendChild(s);
+    });
+  }
+  function requestToken() {
+    return loadGis().then(function () {
+      return new Promise(function (resolve, reject) {
+        var client = window.google.accounts.oauth2.initTokenClient({
+          client_id: clientId(),
+          scope: SCOPE,
+          callback: function (resp) {
+            if (resp && resp.access_token) {
+              accessToken = resp.access_token;
+              resolve(resp.access_token);
+            } else {
+              reject(new Error("Google連携が許可されませんでした"));
+            }
+          },
+          error_callback: function (err) {
+            reject(new Error(
+              err && err.type === "popup_closed"
+                ? "Googleの許可画面が閉じられました。もう一度お試しください"
+                : "Googleの許可画面を開けませんでした。ポップアップを許可するか、.ics取り込みを使ってください"
+            ));
+          }
+        });
+        client.requestAccessToken({ prompt: accessToken ? "" : "consent" });
+      });
+    });
+  }
+  function apiGet(path) {
+    return fetch("https://www.googleapis.com/calendar/v3" + path, {
+      headers: { Authorization: "Bearer " + accessToken }
+    }).then(function (res) {
+      if (!res.ok) throw new Error("Googleカレンダーの読み取りに失敗しました（" + res.status + "）");
+      return res.json();
+    });
+  }
+  function syncWithGoogle(tab) {
+    if (busy) return;
+    if (!clientId()) {
+      setStatus("まだ連携用の設定が入っていません。設定画面の「Googleカレンダー連携」でクライアントIDを保存するか、.icsファイルから取り込んでください。", true);
+      return;
+    }
+    busy = true;
+    setStatus("Googleの許可画面を開きます。連携したい自分のアカウントを選んで許可してください…", false);
+    var today = todayJst();
+    var timeMin = new Date(addDays(today, -30) + "T00:00:00+09:00").toISOString();
+    var timeMax = new Date(addDays(today, 180) + "T23:59:59+09:00").toISOString();
+    requestToken()
+      .then(function () { return apiGet("/users/me/calendarList?maxResults=250"); })
+      .then(function (list) {
+        var cals = (list.items || []).filter(function (c) {
+          if (c.selected === false) return false;
+          if (/holiday@group\.v\.calendar\.google\.com/.test(c.id)) return false;
+          if (/addressbook#contacts/.test(c.id)) return false;
+          return true;
+        });
+        setStatus("カレンダーを読み取っています…", false);
+        var all = [];
+        var chain = Promise.resolve();
+        cals.forEach(function (cal) {
+          chain = chain.then(function () {
+            var pageToken = "";
+            function page() {
+              var q = "/calendars/" + encodeURIComponent(cal.id) +
+                "/events?singleEvents=true&orderBy=startTime&maxResults=250" +
+                "&timeMin=" + encodeURIComponent(timeMin) +
+                "&timeMax=" + encodeURIComponent(timeMax) +
+                (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
+              return apiGet(q).then(function (data) {
+                (data.items || []).forEach(function (item) {
+                  if (item.status === "cancelled" || !item.summary) return;
+                  var start = item.start || {};
+                  var date, time = "";
+                  if (start.date) {
+                    date = start.date;
+                  } else if (start.dateTime) {
+                    var p = jstParts(new Date(start.dateTime));
+                    date = p.date; time = p.time;
+                  } else return;
+                  all.push({
+                    externalId: "gcal:" + cal.id + ":" + item.id + ":" + date,
+                    title: item.summary.trim(),
+                    date: date,
+                    startTime: time,
+                    venue: (item.location || "").trim(),
+                    memo: (item.description || "").replace(/<[^>]+>/g, " ").trim()
+                  });
+                });
+                pageToken = data.nextPageToken || "";
+                if (pageToken) return page();
+              });
+            }
+            return page();
+          });
+        });
+        return chain.then(function () { return all; });
+      })
+      .then(function (events) {
+        return loadStore().then(function (store) {
+          if (!store || !Array.isArray(store.plans)) {
+            throw new Error("アプリのデータを読み込めませんでした。ホームを開いてからもう一度お試しください");
+          }
+          var result = mergeEvents(store, events, {
+            onlyLive: onlyLive(), pruneVanished: true, prunePrefix: "gcal:"
+          });
+          return saveStore(store).then(function () { finishSync(result, tab); });
+        });
+      })
+      .catch(function (err) {
+        setStatus(err && err.message ? err.message : "連携に失敗しました", true);
+      })
+      .then(function () { busy = false; });
+  }
+
+  /* ---------- .ics import (Google Calendar export) ---------- */
+  function unescapeIcs(v) {
+    return (v || "")
+      .replace(/\\n/gi, "\n").replace(/\\,/g, ",")
+      .replace(/\\;/g, ";").replace(/\\\\/g, "\\").trim();
+  }
+  function tzToUtc(y, mo, d, h, mi, s, tz) {
+    if (!tz || tz === "Asia/Tokyo") {
+      return new Date(Date.UTC(y, mo - 1, d, h - 9, mi, s));
+    }
+    try {
+      var guess = Date.UTC(y, mo - 1, d, h, mi, s);
+      var fmt = new Intl.DateTimeFormat("en-US", {
+        timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+      });
+      for (var i = 0; i < 2; i++) {
+        var parts = {};
+        fmt.formatToParts(new Date(guess)).forEach(function (p) { parts[p.type] = p.value; });
+        var asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day,
+          +(parts.hour === "24" ? 0 : parts.hour), +parts.minute, +parts.second);
+        guess += Date.UTC(y, mo - 1, d, h, mi, s) - asUtc;
+      }
+      return new Date(guess);
+    } catch (e) {
+      return new Date(Date.UTC(y, mo - 1, d, h - 9, mi, s));
+    }
+  }
+  function parseIcsDate(value, params) {
+    var m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/.exec(value || "");
+    if (!m) return null;
+    if (!m[4]) return { date: m[1] + "-" + m[2] + "-" + m[3], time: "", utc: null };
+    var utc;
+    if (m[7] === "Z") {
+      utc = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)));
+    } else {
+      utc = tzToUtc(+m[1], +m[2], +m[3], +m[4], +m[5], +(m[6] || 0), params.TZID);
+    }
+    var p = jstParts(utc);
+    return { date: p.date, time: p.time, utc: utc };
+  }
+  function parseIcs(text) {
+    var lines = text.replace(/\r\n/g, "\n").replace(/\n[ \t]/g, "").split("\n");
+    var events = [], cur = null;
+    lines.forEach(function (line) {
+      if (line === "BEGIN:VEVENT") { cur = { exdates: {} }; return; }
+      if (line === "END:VEVENT") { if (cur) events.push(cur); cur = null; return; }
+      if (!cur) return;
+      var idx = line.indexOf(":");
+      if (idx === -1) return;
+      var left = line.slice(0, idx), value = line.slice(idx + 1);
+      var segs = left.split(";");
+      var name = segs[0].toUpperCase();
+      var params = {};
+      segs.slice(1).forEach(function (seg) {
+        var eq = seg.indexOf("=");
+        if (eq > 0) params[seg.slice(0, eq).toUpperCase()] = seg.slice(eq + 1);
+      });
+      if (name === "SUMMARY") cur.title = unescapeIcs(value);
+      else if (name === "LOCATION") cur.venue = unescapeIcs(value);
+      else if (name === "DESCRIPTION") cur.memo = unescapeIcs(value);
+      else if (name === "UID") cur.uid = value.trim();
+      else if (name === "DTSTART") cur.start = parseIcsDate(value.trim(), params);
+      else if (name === "RRULE") cur.rrule = value.trim();
+      else if (name === "EXDATE") {
+        value.split(",").forEach(function (v) {
+          var p = parseIcsDate(v.trim(), params);
+          if (p) cur.exdates[p.date] = true;
+        });
+      }
+    });
+    return events;
+  }
+  function expandIcs(rawEvents) {
+    var today = todayJst();
+    var from = addDays(today, -365), to = addDays(today, 365);
+    var out = [];
+    rawEvents.forEach(function (ev) {
+      if (!ev.title || !ev.start) return;
+      var base = {
+        title: ev.title, venue: ev.venue || "", memo: ev.memo || "",
+        startTime: ev.start.time
+      };
+      function push(dateStr) {
+        if (dateStr < from || dateStr > to) return;
+        if (ev.exdates[dateStr]) return;
+        out.push({
+          externalId: "ics:" + (ev.uid || ev.title) + ":" + dateStr,
+          title: base.title, date: dateStr, startTime: base.startTime,
+          venue: base.venue, memo: base.memo
+        });
+      }
+      if (!ev.rrule) { push(ev.start.date); return; }
+      var rule = {};
+      ev.rrule.split(";").forEach(function (part) {
+        var eq = part.indexOf("=");
+        if (eq > 0) rule[part.slice(0, eq)] = part.slice(eq + 1);
+      });
+      var freq = rule.FREQ || "";
+      var interval = Math.max(1, parseInt(rule.INTERVAL || "1", 10) || 1);
+      var count = rule.COUNT ? parseInt(rule.COUNT, 10) : 400;
+      var until = null;
+      if (rule.UNTIL) {
+        var up = parseIcsDate(rule.UNTIL, {});
+        if (up) until = up.date;
+      }
+      var byday = rule.BYDAY ? rule.BYDAY.split(",") : null;
+      var dayMap = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+      var cur = ev.start.date;
+      var made = 0, guard = 0;
+      while (made < count && guard++ < 1500) {
+        if (until && cur > until) break;
+        if (cur > to && freq !== "YEARLY") break;
+        if (freq === "WEEKLY" && byday) {
+          var weekStart = addDays(cur, -new Date(cur + "T00:00:00Z").getUTCDay());
+          var dates = byday.map(function (d) {
+            return addDays(weekStart, dayMap[d] != null ? dayMap[d] : 0);
+          }).sort();
+          for (var i = 0; i < dates.length && made < count; i++) {
+            if (dates[i] < ev.start.date) continue;
+            if (until && dates[i] > until) continue;
+            push(dates[i]); made++;
+          }
+          cur = addDays(cur, 7 * interval);
+        } else {
+          push(cur); made++;
+          if (freq === "DAILY") cur = addDays(cur, interval);
+          else if (freq === "WEEKLY") cur = addDays(cur, 7 * interval);
+          else if (freq === "MONTHLY") {
+            var d1 = new Date(cur + "T00:00:00Z");
+            d1.setUTCMonth(d1.getUTCMonth() + interval);
+            cur = d1.toISOString().slice(0, 10);
+          } else if (freq === "YEARLY") {
+            var d2 = new Date(cur + "T00:00:00Z");
+            d2.setUTCFullYear(d2.getUTCFullYear() + interval);
+            cur = d2.toISOString().slice(0, 10);
+            if (cur > to) break;
+          } else break;
+        }
+      }
+    });
+    return out.slice(0, 400);
+  }
+  function importIcsText(text, tab) {
+    var events = expandIcs(parseIcs(text));
+    if (!events.length) {
+      setStatus("取り込める予定が見つかりませんでした。Googleカレンダーからエクスポートした .ics ファイルか確認してください。", true);
+      return;
+    }
+    loadStore().then(function (store) {
+      if (!store || !Array.isArray(store.plans)) {
+        throw new Error("アプリのデータを読み込めませんでした。ホームを開いてからもう一度お試しください");
+      }
+      var result = mergeEvents(store, events, { onlyLive: onlyLive(), pruneVanished: false });
+      return saveStore(store).then(function () { finishSync(result, tab); });
+    }).catch(function (err) {
+      setStatus(err && err.message ? err.message : "取り込みに失敗しました", true);
+    });
+  }
+
+  /* ---------- UI ---------- */
+  var statusEls = [];
+  function setStatus(msg, isError) {
+    statusEls = statusEls.filter(function (el) { return document.contains(el); });
+    statusEls.forEach(function (el) {
+      el.textContent = msg;
+      el.style.color = isError ? "#d92d20" : "var(--accent-deep)";
+      el.style.display = msg ? "block" : "none";
+    });
+    if (!statusEls.length && msg) {
+      var toast = document.createElement("div");
+      toast.textContent = msg;
+      toast.setAttribute("role", "status");
+      toast.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);" +
+        "bottom:calc(7rem + env(safe-area-inset-bottom,0px));z-index:60;max-width:90vw;" +
+        "background:var(--text);color:var(--bg);font-weight:700;font-size:14px;" +
+        "padding:10px 18px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.25);text-align:center";
+      document.body.appendChild(toast);
+      setTimeout(function () { toast.remove(); }, 4200);
+    }
+  }
+  function el(tag, css, text) {
+    var node = document.createElement(tag);
+    if (css) node.style.cssText = css;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+  var BTN_PRIMARY = "display:flex;align-items:center;justify-content:center;gap:6px;" +
+    "width:100%;border:0;cursor:pointer;border-radius:999px;padding:12px 16px;" +
+    "background:var(--accent);color:#fff;font-weight:800;font-size:15px";
+  var BTN_SOFT = "display:flex;align-items:center;justify-content:center;gap:6px;" +
+    "width:100%;border:0;cursor:pointer;border-radius:999px;padding:11px 16px;" +
+    "background:var(--surface-alt);color:var(--accent-deep);font-weight:800;font-size:14px";
+  var INPUT = "width:100%;box-sizing:border-box;border:1px solid var(--border);" +
+    "border-radius:12px;padding:10px 12px;font-size:14px;background:var(--surface);color:var(--text)";
+
+  function filePicker(tab) {
+    var input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".ics,text/calendar";
+    input.setAttribute("aria-label", "Googleカレンダーの.icsファイルを選ぶ");
+    input.style.display = "none";
+    input.addEventListener("change", function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      setStatus("「" + file.name + "」を取り込んでいます…", false);
+      file.text().then(function (text) { importIcsText(text, tab); })
+        .catch(function () { setStatus("ファイルを読めませんでした", true); });
+    });
+    document.body.appendChild(input);
+    input.click();
+    setTimeout(function () { input.remove(); }, 60000);
+  }
+
+  function renderSettings(host) {
+    host.innerHTML = "";
+    var card = el("section",
+      "margin-top:16px;border-radius:24px;background:var(--surface);padding:16px;" +
+      "box-shadow:0 1px 3px rgba(58,36,56,.08)");
+    card.setAttribute("aria-label", "Googleカレンダー連携");
+    card.appendChild(el("h2", "font-size:16px;font-weight:900;margin:0", "Googleカレンダー連携"));
+    card.appendChild(el("p",
+      "margin:4px 0 0;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
+      "あなたのGoogleアカウントで許可すると、あなたのカレンダーの現場（ライブ・オフ会など）が予定に入ります。読み取り専用で、カレンダーを書き換えることはありません。連携した予定はこの端末に保存されます。"));
+
+    var last = "";
+    try { last = localStorage.getItem(LS_LAST_SYNC) || ""; } catch (e) {}
+    var statusLine = el("p", "margin:8px 0 0;font-size:13px;font-weight:800;color:var(--text)",
+      last
+        ? "前回連携：" + new Date(last).toLocaleString("ja-JP")
+        : clientId()
+          ? "まだ連携していません"
+          : "連携用の設定がまだ入っていません（下の .ics 取り込みは今すぐ使えます）");
+    card.appendChild(statusLine);
+
+    var syncBtn = el("button", BTN_PRIMARY + ";margin-top:12px",
+      "Googleアカウントで連携して同期");
+    syncBtn.type = "button";
+    syncBtn.addEventListener("click", function () { syncWithGoogle("schedule"); });
+    card.appendChild(syncBtn);
+
+    var liveLabel = el("label",
+      "display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:700;font-size:14px;cursor:pointer");
+    var liveCheck = document.createElement("input");
+    liveCheck.type = "checkbox";
+    liveCheck.checked = onlyLive();
+    liveCheck.style.cssText = "width:20px;height:20px;accent-color:#ff4d8d";
+    liveCheck.setAttribute("aria-label", "現場らしい予定だけ取り込む");
+    liveCheck.addEventListener("change", function () {
+      try { localStorage.setItem(LS_ONLY_LIVE, liveCheck.checked ? "1" : "0"); } catch (e) {}
+    });
+    liveLabel.appendChild(liveCheck);
+    liveLabel.appendChild(document.createTextNode("現場らしい予定だけ取り込む（仕事や日常の予定は除く）"));
+    card.appendChild(liveLabel);
+
+    var icsBtn = el("button", BTN_SOFT + ";margin-top:12px",
+      ".icsファイルから取り込む（Googleカレンダーのエクスポート）");
+    icsBtn.type = "button";
+    icsBtn.addEventListener("click", function () { filePicker("schedule"); });
+    card.appendChild(icsBtn);
+    card.appendChild(el("p",
+      "margin:6px 0 0;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
+      "パソコンのGoogleカレンダー → 設定 → インポート／エクスポート → エクスポート で作った .ics（zipの中身）を選んでください。"));
+
+    var status = el("p", "display:none;margin:10px 0 0;font-size:13px;font-weight:800;line-height:1.6");
+    status.setAttribute("role", "status");
+    card.appendChild(status);
+    statusEls.push(status);
+
+    var details = el("details", "margin-top:14px");
+    var summary = el("summary",
+      "cursor:pointer;font-size:13px;font-weight:800;color:var(--accent-deep)",
+      "連携用の設定（クライアントID）");
+    details.appendChild(summary);
+    details.appendChild(el("p",
+      "margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.7;color:var(--dim)",
+      "Google連携には、アプリ管理者がGoogle Cloudで発行したOAuthクライアントID（ウェブアプリケーション／Calendar API有効化／承認済みJavaScript生成元にこのページのオリジン「" +
+      location.origin + "」）が必要です。IDをここに保存するとこの端末で連携できます。全ての利用者がワンタップで連携できるようにするには、管理者がIDをアプリ本体に埋め込んでください。"));
+    var idInput = document.createElement("input");
+    idInput.type = "text";
+    idInput.placeholder = "xxxx.apps.googleusercontent.com";
+    idInput.setAttribute("aria-label", "Google OAuthクライアントID");
+    idInput.style.cssText = INPUT + ";margin-top:8px";
+    try { idInput.value = localStorage.getItem(LS_CLIENT_ID) || ""; } catch (e) {}
+    details.appendChild(idInput);
+    var saveBtn = el("button", BTN_SOFT + ";margin-top:8px", "クライアントIDを保存");
+    saveBtn.type = "button";
+    saveBtn.addEventListener("click", function () {
+      try {
+        var v = idInput.value.trim();
+        if (v) localStorage.setItem(LS_CLIENT_ID, v);
+        else localStorage.removeItem(LS_CLIENT_ID);
+      } catch (e) {}
+      setStatus(idInput.value.trim()
+        ? "保存しました。「Googleアカウントで連携して同期」を押してください。"
+        : "クライアントIDを消しました。", false);
+      renderSettings(host);
+    });
+    details.appendChild(saveBtn);
+    card.appendChild(details);
+    host.appendChild(card);
+  }
+
+  function renderSchedule(host) {
+    host.innerHTML = "";
+    var wrap = el("div", "display:flex;gap:8px;margin-top:8px");
+    var syncBtn = el("button",
+      "flex:1;border:0;cursor:pointer;border-radius:999px;padding:10px 12px;" +
+      "background:var(--surface);color:var(--accent-deep);font-weight:800;font-size:13px;" +
+      "box-shadow:0 1px 3px rgba(58,36,56,.08)",
+      "Googleカレンダーと同期");
+    syncBtn.type = "button";
+    syncBtn.addEventListener("click", function () { syncWithGoogle("schedule"); });
+    var icsBtn = el("button",
+      "flex:1;border:0;cursor:pointer;border-radius:999px;padding:10px 12px;" +
+      "background:var(--surface);color:var(--accent-deep);font-weight:800;font-size:13px;" +
+      "box-shadow:0 1px 3px rgba(58,36,56,.08)",
+      ".icsから取り込む");
+    icsBtn.type = "button";
+    icsBtn.addEventListener("click", function () { filePicker("schedule"); });
+    wrap.appendChild(syncBtn);
+    wrap.appendChild(icsBtn);
+    host.appendChild(wrap);
+    var status = el("p",
+      "display:none;margin:8px 0 0;font-size:13px;font-weight:800;line-height:1.6;text-align:center");
+    status.setAttribute("role", "status");
+    host.appendChild(status);
+    statusEls.push(status);
+  }
+
+  function mount() {
+    var settings = document.getElementById("gcal-settings");
+    if (settings && !settings.dataset.gcalMounted) {
+      settings.dataset.gcalMounted = "1";
+      renderSettings(settings);
+    }
+    var schedule = document.getElementById("gcal-schedule");
+    if (schedule && !schedule.dataset.gcalMounted) {
+      schedule.dataset.gcalMounted = "1";
+      renderSchedule(schedule);
+    }
+  }
+  var observer = new MutationObserver(mount);
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mount);
+  } else {
+    mount();
+  }
+})();
