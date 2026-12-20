@@ -137,9 +137,13 @@
     var seenExternal = {};
     events.forEach(function (ev) {
       if (!ev.title || !ev.date) { skipped++; return; }
+      /* Mark as seen before filtering: an event excluded only by the
+         "live events only" filter still exists in Google Calendar, so
+         pruning below must not treat it (or a copy imported earlier
+         with the filter off) as vanished. */
+      seenExternal[ev.externalId] = true;
       if (opts.onlyLive && !isLiveEvent(ev, oshiNames)) { skipped++; return; }
       if (hidden[ev.date + "|" + ev.title]) { skipped++; return; }
-      seenExternal[ev.externalId] = true;
       var times = parseOpenStart(ev.memo, ev.startTime);
       var oshiId = null;
       (store.oshi || []).forEach(function (o) {
@@ -201,11 +205,15 @@
     var removed = 0;
     if (opts.pruneVanished) {
       store.plans = store.plans.filter(function (p) {
+        /* With the live-only filter on, keep non-live plans imported
+           earlier with the filter off; only prune plans that would be
+           imported under the current filter but vanished from Google. */
+        var inScope = !opts.onlyLive || isLiveEvent(
+          { title: p.title, venue: p.venue, memo: p.memo }, oshiNames);
         var vanish = p.source === "calendar" && !p.userEdited &&
           p.date >= today && p.externalId &&
           p.externalId.indexOf(opts.prunePrefix || "gcal:") === 0 &&
-          !seenExternal[p.externalId] &&
-          (!opts.onlyLive || true);
+          !seenExternal[p.externalId] && inScope;
         if (vanish) removed++;
         return !vanish;
       });
@@ -223,6 +231,7 @@
     var msg = "Googleカレンダー連携完了：" + result.added + "件追加、" +
       result.updated + "件更新" +
       (result.removed ? "、" + result.removed + "件削除" : "") +
+      (result.skipped ? "（対象外" + result.skipped + "件）" : "") +
       "。予定に反映します…";
     setStatus(msg, false);
     try { sessionStorage.setItem("oshi-open-tab", tab || "schedule"); } catch (e) {}
@@ -605,6 +614,9 @@
     liveCheck.setAttribute("aria-label", "現場らしい予定だけ取り込む");
     liveCheck.addEventListener("change", function () {
       try { localStorage.setItem(LS_ONLY_LIVE, liveCheck.checked ? "1" : "0"); } catch (e) {}
+      setStatus(liveCheck.checked
+        ? "現場らしい予定だけ取り込む設定にしました。上のボタンでもう一度同期すると反映されます。"
+        : "チェックを外しました。仕事や日常の予定も含めて取り込みます。上のボタンでもう一度同期すると反映されます。", false);
     });
     liveLabel.appendChild(liveCheck);
     liveLabel.appendChild(document.createTextNode("現場らしい予定だけ取り込む（仕事や日常の予定は除く）"));
