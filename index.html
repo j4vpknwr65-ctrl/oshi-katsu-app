@@ -22,10 +22,13 @@
     <div data-app-root=""></div>
     <noscript><p style="padding:24px;font-family:sans-serif">このアプリを使うにはJavaScriptを有効にしてください。</p></noscript>
     <script src="assets/app.js" defer></script>
+    <script src="assets/gcal.js" defer></script>
     <script>
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-          navigator.serviceWorker.register("sw.js").catch(function () {});
+          navigator.serviceWorker.register("sw.js").then(function (reg) {
+            if (reg && reg.update) reg.update().catch(function () {});
+          }).catch(function () {});
         });
       }
     </script>
