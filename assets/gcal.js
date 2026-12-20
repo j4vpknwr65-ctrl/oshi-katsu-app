@@ -203,19 +203,29 @@
     });
 
     var removed = 0;
-    if (opts.pruneVanished) {
+    if (opts.pruneVanished || opts.onlyLive) {
       store.plans = store.plans.filter(function (p) {
-        /* With the live-only filter on, keep non-live plans imported
-           earlier with the filter off; only prune plans that would be
-           imported under the current filter but vanished from Google. */
-        var inScope = !opts.onlyLive || isLiveEvent(
+        /* With the live-only filter on, also remove non-live plans
+           imported earlier with the filter off (e.g. work events):
+           turning the filter back on and re-syncing is how the user
+           asks for them to go away. This covers plans imported via
+           Google sync and via .ics alike. Hand-typed and hand-edited
+           plans, and past plans, are never removed. Vanished-event
+           pruning still only applies to the syncing source, so a
+           partial .ics file cannot delete other plans. */
+        var live = isLiveEvent(
           { title: p.title, venue: p.venue, memo: p.memo }, oshiNames);
-        var vanish = p.source === "calendar" && !p.userEdited &&
+        var importedAny = p.source === "calendar" && !p.userEdited &&
           p.date >= today && p.externalId &&
-          p.externalId.indexOf(opts.prunePrefix || "gcal:") === 0 &&
-          !seenExternal[p.externalId] && inScope;
-        if (vanish) removed++;
-        return !vanish;
+          (p.externalId.indexOf("gcal:") === 0 ||
+            p.externalId.indexOf("ics:") === 0);
+        var imported = importedAny &&
+          p.externalId.indexOf(opts.prunePrefix || "gcal:") === 0;
+        var excludedByFilter = importedAny && opts.onlyLive && !live;
+        var vanish = !!opts.pruneVanished && imported &&
+          !seenExternal[p.externalId] && (!opts.onlyLive || live);
+        if (excludedByFilter || vanish) removed++;
+        return !(excludedByFilter || vanish);
       });
     }
     store.calendarSync = {
@@ -615,7 +625,7 @@
     liveCheck.addEventListener("change", function () {
       try { localStorage.setItem(LS_ONLY_LIVE, liveCheck.checked ? "1" : "0"); } catch (e) {}
       setStatus(liveCheck.checked
-        ? "現場らしい予定だけ取り込む設定にしました。上のボタンでもう一度同期すると反映されます。"
+        ? "現場らしい予定だけ取り込む設定にしました。上のボタンでもう一度同期すると、取り込み済みの仕事など現場らしくない今後の予定は消えます（手入力・編集した予定と過去の予定は残ります）。"
         : "チェックを外しました。仕事や日常の予定も含めて取り込みます。上のボタンでもう一度同期すると反映されます。", false);
     });
     liveLabel.appendChild(liveCheck);
