@@ -8,10 +8,10 @@
 (function () {
   "use strict";
 
-  /* App owner: paste the OAuth Web Client ID here to enable one-tap
-     linking for every visitor. Until then, a Client ID saved in Settings
-     (this device only) or .ics import can be used. */
-  var BUILTIN_CLIENT_ID = "";
+  /* App owner's OAuth Web Client ID (public identifier, not a secret):
+     enables one-tap linking for every visitor. A Client ID saved in
+     Settings (this device only) overrides it; .ics import also remains. */
+  var BUILTIN_CLIENT_ID = "400633002212-rmdoavqm4ges1c5nh0htpsffl7okk8at.apps.googleusercontent.com";
   var LS_CLIENT_ID = "oshi-gcal-client-id";
   var LS_LAST_SYNC = "oshi-gcal-last-sync";
   var LS_ONLY_LIVE = "oshi-gcal-only-live";
@@ -631,8 +631,10 @@
     details.appendChild(summary);
     details.appendChild(el("p",
       "margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.7;color:var(--dim)",
-      "Google連携には、アプリ管理者がGoogle Cloudで発行したOAuthクライアントID（ウェブアプリケーション／Calendar API有効化／承認済みJavaScript生成元にこのページのオリジン「" +
-      location.origin + "」）が必要です。IDをここに保存するとこの端末で連携できます。全ての利用者がワンタップで連携できるようにするには、管理者がIDをアプリ本体に埋め込んでください。"));
+      BUILTIN_CLIENT_ID
+        ? "連携用の設定はアプリに入っているので、上のボタンからそのまま連携できます。別のクライアントIDを使いたい場合だけ、ここに保存してください（この端末のみ）。"
+        : "Google連携には、アプリ管理者がGoogle Cloudで発行したOAuthクライアントID（ウェブアプリケーション／Calendar API有効化／承認済みJavaScript生成元にこのページのオリジン「" +
+          location.origin + "」）が必要です。IDをここに保存するとこの端末で連携できます。"));
     var idInput = document.createElement("input");
     idInput.type = "text";
     idInput.placeholder = "xxxx.apps.googleusercontent.com";
