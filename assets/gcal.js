@@ -248,8 +248,12 @@
           !seenExternal[p.externalId] && (!opts.onlyLive || live);
         if (excludedByFilter || vanish) {
           removed++;
+          /* Only work plans and vanished events stay hidden. A plan
+             removed just because the live-only filter is on must come
+             back when the filter is turned off and re-synced, so it
+             is not added to hiddenCalendarKeys. */
           var key = p.date + "|" + p.title;
-          if (!hidden[key]) {
+          if ((importedWork || vanish) && !hidden[key]) {
             hidden[key] = true;
             store.hiddenCalendarKeys = store.hiddenCalendarKeys || [];
             store.hiddenCalendarKeys.push(key);
@@ -536,14 +540,16 @@
           push(cur); made++;
           if (freq === "DAILY") cur = addDays(cur, interval);
           else if (freq === "WEEKLY") cur = addDays(cur, 7 * interval);
-          else if (freq === "MONTHLY") {
+          else if (freq === "MONTHLY" || freq === "YEARLY") {
             var d1 = new Date(cur + "T00:00:00Z");
-            d1.setUTCMonth(d1.getUTCMonth() + interval);
+            var wantDay = d1.getUTCDate();
+            d1.setUTCDate(1);
+            if (freq === "MONTHLY") d1.setUTCMonth(d1.getUTCMonth() + interval);
+            else d1.setUTCFullYear(d1.getUTCFullYear() + interval);
+            var lastDay = new Date(Date.UTC(d1.getUTCFullYear(),
+              d1.getUTCMonth() + 1, 0)).getUTCDate();
+            d1.setUTCDate(Math.min(wantDay, lastDay));
             cur = d1.toISOString().slice(0, 10);
-          } else if (freq === "YEARLY") {
-            var d2 = new Date(cur + "T00:00:00Z");
-            d2.setUTCFullYear(d2.getUTCFullYear() + interval);
-            cur = d2.toISOString().slice(0, 10);
             if (cur > to) break;
           } else break;
         }
