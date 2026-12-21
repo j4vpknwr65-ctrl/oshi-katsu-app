@@ -5,13 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#fffafc" />
-    <meta name="description" content="チェキ・写真・動画、チケット・予定、推してから何日、ポーズガチャとおみくじを管理する推し活アプリ。データは各ユーザーの端末に保存されます。" />
+    <meta name="description" content="推し活管理アプリ（ベータ版）。チェキ・写真・動画、チケット・予定、推してから何日、ポーズガチャとおみくじを管理する推し活アプリ。データは各ユーザーの端末に保存されます。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="推し活管理アプリ（ベータ版）" />
+    <meta property="og:title" content="推し活管理アプリ（ベータ版）" />
+    <meta property="og:description" content="チェキ・写真・動画、チケット・予定、推してから何日をまとめて管理できるスマホ向け推し活アプリ（ベータ版）。データは各ユーザーの端末に保存されます。" />
+    <meta property="og:url" content="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/" />
+    <meta property="og:image" content="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/icon.svg" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="推し活管理アプリ（ベータ版）" />
+    <meta name="twitter:description" content="チェキ・写真・動画、チケット・予定、推してから何日をまとめて管理できるスマホ向け推し活アプリ（ベータ版）。" />
+    <meta name="twitter:image" content="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/icon.svg" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="推し活" />
-    <title>推し活管理アプリ</title>
+    <meta name="apple-mobile-web-app-title" content="推し活β" />
+    <title>推し活管理アプリ（ベータ版）</title>
+    <style>
+      .app-loading { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 14px; padding: 24px; box-sizing: border-box;
+        background: #fffafc; color: #3a2438; text-align: center;
+        font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+      .app-loading .spinner { width: 36px; height: 36px; border-radius: 50%;
+        border: 4px solid #f3dbe6; border-top-color: #ff4d8d; animation: app-loading-spin 0.9s linear infinite; }
+      .app-loading .name { font-size: 17px; font-weight: 800; }
+      .app-loading .msg { font-size: 14px; font-weight: 700; color: #7a6577; line-height: 1.7; }
+      @keyframes app-loading-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .app-loading .spinner { animation: none; } }
+    </style>
     <link rel="stylesheet" href="assets/app.css" />
     <script src="assets-img-1.js"></script>
     <script src="assets-img-2.js"></script>
@@ -19,7 +42,13 @@
     <script src="assets/img-rewrite.js"></script>
   </head>
   <body>
-    <div data-app-root=""></div>
+    <div data-app-root="">
+      <div class="app-loading" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <div class="name">推し活管理アプリ（ベータ版）</div>
+        <div class="msg">読み込み中…<br />しばらく待っても表示されない場合は、通信環境を確認して再読み込みしてください。</div>
+      </div>
+    </div>
     <noscript><p style="padding:24px;font-family:sans-serif">このアプリを使うにはJavaScriptを有効にしてください。</p></noscript>
     <script src="assets/app.js" defer></script>
     <script src="assets/gcal.js" defer></script>

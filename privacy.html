@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="推し活管理アプリ（ベータ版）のプライバシーポリシー。Googleカレンダーデータの取得・使用・保存・共有について説明します。" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<title>プライバシーポリシー | 推し活管理アプリ（ベータ版）</title>
+<style>
+:root { color-scheme: light; --accent-deep:#d6336c; --text:#3a2438; --dim:#7a6577; --bg:#fffafc; --border:#f3dbe6;}
+* { box-sizing: border-box;}
+body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; background:var(--bg); color:var(--text); line-height:1.8;}
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px;}
+h1 { font-size: 26px; line-height:1.4; margin: 0 0 8px;}
+h2 { font-size: 18px; margin: 32px 0 8px;}
+p, li { font-size: 15px;}
+.meta { color: var(--dim); font-size: 14px;}
+a { color: var(--accent-deep); font-weight: 700;}
+nav { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px;}
+nav a { margin-right: 16px;}
+</style>
+</head>
+<body>
+<main>
+<h1>プライバシーポリシー</h1>
+<p class="meta">推し活管理アプリ（ベータ版）（以下「本アプリ」）<br />制定日：2026年12月21日</p>
+
+<div style="background:#ffffff;border:1px solid var(--border);border-radius:16px;padding:16px 20px;margin:20px 0">
+<p style="margin:0 0 8px;font-weight:800">かんたんな要約</p>
+<ul style="margin:0;padding-left:20px">
+<li>登録したチェキや予定などのデータは、あなたの端末の中だけに保存されます。</li>
+<li>Googleカレンダーは、あなたが許可したときだけ、読み取り専用（見るだけ）で読み取ります。</li>
+<li>あなたのデータを開発者や第三者に送ったり、売ったりすることはありません。</li>
+</ul>
+</div>
+
+<p>本アプリは個人開発のWebアプリです。本アプリには開発者が運用するサーバーがなく、ユーザーのデータは原則としてユーザーの端末内（ブラウザ）にのみ保存されます。本ポリシーでは、Googleカレンダーのデータを含め、本アプリが扱う情報の取得・使用・保存・共有について説明します。</p>
+
+<h2>1. Googleカレンダーのデータについて</h2>
+<p>本アプリは、ユーザーがアプリ内の連携ボタンを押し、Googleの同意画面で許可した場合にのみ、Google Calendar APIを通じてユーザーのGoogleカレンダーを読み取ります。要求する権限は読み取り専用の <code>https://www.googleapis.com/auth/calendar.readonly</code> のみで、カレンダーの予定を作成・変更・削除することはありません。</p>
+<ul>
+<li><strong>取得する情報：</strong>ユーザーがGoogleカレンダーで表示対象にしているカレンダーの一覧と、連携時点の過去30日から180日先までの予定のタイトル・日時・場所・説明文・予定ID。</li>
+<li><strong>使用目的：</strong>ライブ・オフ会などの「現場らしい予定」を判定して本アプリの予定一覧に取り込み、開場・開演時刻やチケット金額、購入済みかどうかを表示するためだけに使用します。</li>
+<li><strong>保存場所：</strong>取り込んだ予定はユーザーの端末内（ブラウザのIndexedDB）に保存されます。開発者のサーバーは存在せず、Googleカレンダーのデータが開発者や第三者へ送信されることはありません。</li>
+<li><strong>アクセストークン：</strong>Googleから発行されるアクセストークンはブラウザのメモリ上にのみ保持され、保存されません。ページを閉じたり再読み込みしたりすると破棄されます。</li>
+<li><strong>共有・販売：</strong>Googleカレンダーのデータを第三者と共有したり、販売したり、広告目的に使用したりすることはありません。</li>
+</ul>
+<p>本アプリによるGoogle APIから受け取った情報の使用は、<a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>（Limited Use要件を含みます）に準拠します。すなわち、取得したデータはユーザーが明示的に求めた機能（予定の取り込みと表示）を提供するためだけに使用し、それ以外の目的には使用しません。</p>
+
+<h2>2. ユーザーによる管理・解除</h2>
+<ul>
+<li>取り込み対象は「現場らしい予定だけ取り込む」設定で切り替えられます。設定を変えて再同期すると、対象外になった今後の取り込み予定はアプリ内から削除されます（手入力・編集した予定と過去の予定は残ります）。</li>
+<li>Googleカレンダー連携の許可は、<a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Googleアカウントの「サードパーティ製アプリとサービス」設定</a>からいつでも解除できます。</li>
+<li>アプリ内に保存されたデータは、予定の削除や、ブラウザのサイトデータ削除により消去できます。サイトデータを削除すると、チェキなど他の登録データも消えるためご注意ください。</li>
+</ul>
+
+<h2>3. 端末内に保存されるその他のデータ</h2>
+<p>推し情報、チェキ・写真・動画、予定・ToDo・メモ、ポイント、所持カード、設定などは、すべてユーザーの端末内（IndexedDBおよびlocalStorage）に保存され、開発者へ送信されません。カメラは、ユーザーがチェキ登録のために撮影操作を行った場合にのみ、ブラウザの許可を得て使用されます。撮影した画像が端末の外へ送信されることはありません。</p>
+<p>バックアップ機能で書き出したファイルは、ユーザーが選んだ保存先（端末やユーザーのクラウド等）に保存されます。バックアップファイルには登録データが含まれるため、取り扱いにご注意ください。</p>
+
+<h2>4. Cookie・アクセス解析・広告について</h2>
+<p>本アプリは、アクセス解析ツールや広告SDKを使用しておらず、追跡目的のCookieも使用していません。連携設定や最終同期日時などの保存にブラウザのlocalStorage等を使用します。また、本アプリの配信にはGitHub Pagesを利用しており、配信基盤であるGitHubが、IPアドレス等のアクセス情報をGitHubのプライバシーポリシーに基づいて処理する場合があります。</p>
+<p>将来、広告等の外部サービスを導入する場合は、導入前に本ポリシーを改定してお知らせします。</p>
+
+<h2>5. 外部リンクについて</h2>
+<p>本アプリからチケット販売サイト等の外部サイトへリンクする場合があります。外部サイトにおける情報の取り扱いは、各サイトのプライバシーポリシーをご確認ください。</p>
+
+<h2>6. 本ポリシーの変更</h2>
+<p>本ポリシーは、機能の追加や法令の変更等に応じて改定することがあります。Googleユーザーデータの取り扱いを変更する場合は、本ページでお知らせします。</p>
+
+<h2>7. お問い合わせ</h2>
+<p>不具合の報告や、本ポリシー・本アプリに関するお問い合わせは、このアプリを配布した人（配布者）までご連絡ください。</p>
+
+<nav>
+<a href="about.html">アプリについて</a>
+<a href="terms.html">利用規約</a>
+<a href="./">アプリを開く</a>
+</nav>
+</main>
+</body>
+</html>

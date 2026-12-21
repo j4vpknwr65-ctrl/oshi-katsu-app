@@ -9,8 +9,9 @@
   "use strict";
 
   /* App owner's OAuth Web Client ID (public identifier, not a secret):
-     enables one-tap linking for every visitor. A Client ID saved in
-     Settings (this device only) overrides it; .ics import also remains. */
+     enables one-tap linking for every visitor. No client-ID setting is
+     shown in the UI; a value previously saved on this device (if any)
+     still overrides it. .ics import lives in a collapsed settings fold. */
   var BUILTIN_CLIENT_ID = "400633002212-rmdoavqm4ges1c5nh0htpsffl7okk8at.apps.googleusercontent.com";
   var LS_CLIENT_ID = "oshi-gcal-client-id";
   var LS_LAST_SYNC = "oshi-gcal-last-sync";
@@ -258,7 +259,7 @@
       s.src = "https://accounts.google.com/gsi/client";
       s.async = true;
       s.onload = function () { resolve(); };
-      s.onerror = function () { reject(new Error("Googleのログイン画面を読み込めませんでした")); };
+      s.onerror = function () { reject(new Error("Googleのログイン画面を読み込めませんでした。通信環境を確認するか、予定を手入力で登録してください")); };
       document.head.appendChild(s);
     });
   }
@@ -273,14 +274,14 @@
               accessToken = resp.access_token;
               resolve(resp.access_token);
             } else {
-              reject(new Error("Google連携が許可されませんでした"));
+              reject(new Error("Google連携が許可されませんでした。テスト協力者として登録されたアカウントでない場合は連携できません。予定は手入力で登録してください"));
             }
           },
           error_callback: function (err) {
             reject(new Error(
               err && err.type === "popup_closed"
-                ? "Googleの許可画面が閉じられました。もう一度お試しください"
-                : "Googleの許可画面を開けませんでした。ポップアップを許可するか、.ics取り込みを使ってください"
+                ? "Googleの許可画面が閉じられました。もう一度お試しください。連携できない場合は、予定を手入力で登録してください"
+                : "Googleの許可画面を開けませんでした。ブラウザでポップアップ（小さい画面の表示）を許可するか、予定を手入力で登録してください"
             ));
           }
         });
@@ -292,14 +293,14 @@
     return fetch("https://www.googleapis.com/calendar/v3" + path, {
       headers: { Authorization: "Bearer " + accessToken }
     }).then(function (res) {
-      if (!res.ok) throw new Error("Googleカレンダーの読み取りに失敗しました（" + res.status + "）");
+      if (!res.ok) throw new Error("Googleカレンダーの読み取りに失敗しました（" + res.status + "）。連携できない場合は、予定を手入力で登録してください");
       return res.json();
     });
   }
   function syncWithGoogle(tab) {
     if (busy) return;
     if (!clientId()) {
-      setStatus("まだ連携用の設定が入っていません。設定画面の「Googleカレンダー連携」でクライアントIDを保存するか、.icsファイルから取り込んでください。", true);
+      setStatus("現在、Googleカレンダー連携は使えません。予定は手入力で登録してください", true);
       return;
     }
     busy = true;
@@ -369,7 +370,11 @@
         });
       })
       .catch(function (err) {
-        setStatus(err && err.message ? err.message : "連携に失敗しました", true);
+        var msg = err && err.message ? err.message : "連携に失敗しました";
+        if (msg.indexOf("手入力") === -1) {
+          msg += "。連携できない場合は、予定を手入力で登録してください";
+        }
+        setStatus(msg, true);
       })
       .then(function () { busy = false; });
   }
@@ -520,7 +525,7 @@
   function importIcsText(text, tab) {
     var events = expandIcs(parseIcs(text));
     if (!events.length) {
-      setStatus("取り込める予定が見つかりませんでした。Googleカレンダーからエクスポートした .ics ファイルか確認してください。", true);
+      setStatus("取り込める予定が見つかりませんでした。Googleカレンダーから保存したカレンダーファイル（.ics）か確認してください。うまくいかない場合は、予定を手入力で登録してください。", true);
       return;
     }
     loadStore().then(function (store) {
@@ -567,21 +572,19 @@
   var BTN_SOFT = "display:flex;align-items:center;justify-content:center;gap:6px;" +
     "width:100%;border:0;cursor:pointer;border-radius:999px;padding:11px 16px;" +
     "background:var(--surface-alt);color:var(--accent-deep);font-weight:800;font-size:14px";
-  var INPUT = "width:100%;box-sizing:border-box;border:1px solid var(--border);" +
-    "border-radius:12px;padding:10px 12px;font-size:14px;background:var(--surface);color:var(--text)";
 
   function filePicker(tab) {
     var input = document.createElement("input");
     input.type = "file";
     input.accept = ".ics,text/calendar";
-    input.setAttribute("aria-label", "Googleカレンダーの.icsファイルを選ぶ");
+    input.setAttribute("aria-label", "カレンダーファイル（.ics）を選ぶ");
     input.style.display = "none";
     input.addEventListener("change", function () {
       var file = input.files && input.files[0];
       if (!file) return;
       setStatus("「" + file.name + "」を取り込んでいます…", false);
       file.text().then(function (text) { importIcsText(text, tab); })
-        .catch(function () { setStatus("ファイルを読めませんでした", true); });
+        .catch(function () { setStatus("ファイルを読めませんでした。予定は手入力でも登録できます。", true); });
     });
     document.body.appendChild(input);
     input.click();
@@ -596,8 +599,12 @@
     card.setAttribute("aria-label", "Googleカレンダー連携");
     card.appendChild(el("h2", "font-size:16px;font-weight:900;margin:0", "Googleカレンダー連携"));
     card.appendChild(el("p",
-      "margin:4px 0 0;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
-      "あなたのGoogleアカウントで許可すると、あなたのカレンダーの現場（ライブ・オフ会など）が予定に入ります。読み取り専用で、カレンダーを書き換えることはありません。連携した予定はこの端末に保存されます。"));
+      "margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--surface-alt);" +
+      "font-size:12px;font-weight:800;line-height:1.7;color:var(--text)",
+      "※現在ベータ版のため、テスト協力者として登録されたGoogleアカウントだけが連携できます。登録されていないアカウントではエラーになります。その場合は予定を手入力してください"));
+    card.appendChild(el("p",
+      "margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
+      "あなたのGoogleアカウントで許可すると、あなたのカレンダーの現場（ライブ・オフ会など）が予定に入ります。カレンダーを見るだけで、書き換えることはありません。連携した予定はこの端末に保存されます。"));
 
     var last = "";
     try { last = localStorage.getItem(LS_LAST_SYNC) || ""; } catch (e) {}
@@ -606,7 +613,7 @@
         ? "前回連携：" + new Date(last).toLocaleString("ja-JP")
         : clientId()
           ? "まだ連携していません"
-          : "連携用の設定がまだ入っていません（下の .ics 取り込みは今すぐ使えます）");
+          : "現在、Googleカレンダー連携は使えません。予定は手入力で登録してください");
     card.appendChild(statusLine);
 
     var syncBtn = el("button", BTN_PRIMARY + ";margin-top:12px",
@@ -632,53 +639,36 @@
     liveLabel.appendChild(document.createTextNode("現場らしい予定だけ取り込む（仕事や日常の予定は除く）"));
     card.appendChild(liveLabel);
 
-    var icsBtn = el("button", BTN_SOFT + ";margin-top:12px",
-      ".icsファイルから取り込む（Googleカレンダーのエクスポート）");
+    var icsDetails = el("details", "margin-top:14px");
+    var icsSummary = el("summary",
+      "cursor:pointer;font-size:13px;font-weight:800;color:var(--accent-deep)",
+      "その他の取り込み方法（パソコン向け）");
+    icsDetails.appendChild(icsSummary);
+    icsDetails.appendChild(el("p",
+      "margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.7;color:var(--dim)",
+      "パソコンでGoogleカレンダーを開き、「設定」→「インポート／エクスポート」→「エクスポート」で保存したカレンダーファイル（.ics。zipファイルの中に入っています）を取り込む方法です。ふだんは、予定を手入力するか、上の連携を使ってください。"));
+    var icsBtn = el("button", BTN_SOFT + ";margin-top:10px",
+      "カレンダーファイル（.ics）を選んで取り込む");
     icsBtn.type = "button";
     icsBtn.addEventListener("click", function () { filePicker("schedule"); });
-    card.appendChild(icsBtn);
-    card.appendChild(el("p",
-      "margin:6px 0 0;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
-      "パソコンのGoogleカレンダー → 設定 → インポート／エクスポート → エクスポート で作った .ics（zipの中身）を選んでください。"));
+    icsDetails.appendChild(icsBtn);
 
     var status = el("p", "display:none;margin:10px 0 0;font-size:13px;font-weight:800;line-height:1.6");
     status.setAttribute("role", "status");
     card.appendChild(status);
     statusEls.push(status);
+    card.appendChild(icsDetails);
 
-    var details = el("details", "margin-top:14px");
-    var summary = el("summary",
-      "cursor:pointer;font-size:13px;font-weight:800;color:var(--accent-deep)",
-      "連携用の設定（クライアントID）");
-    details.appendChild(summary);
-    details.appendChild(el("p",
-      "margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.7;color:var(--dim)",
-      BUILTIN_CLIENT_ID
-        ? "連携用の設定はアプリに入っているので、上のボタンからそのまま連携できます。別のクライアントIDを使いたい場合だけ、ここに保存してください（この端末のみ）。"
-        : "Google連携には、アプリ管理者がGoogle Cloudで発行したOAuthクライアントID（ウェブアプリケーション／Calendar API有効化／承認済みJavaScript生成元にこのページのオリジン「" +
-          location.origin + "」）が必要です。IDをここに保存するとこの端末で連携できます。"));
-    var idInput = document.createElement("input");
-    idInput.type = "text";
-    idInput.placeholder = "xxxx.apps.googleusercontent.com";
-    idInput.setAttribute("aria-label", "Google OAuthクライアントID");
-    idInput.style.cssText = INPUT + ";margin-top:8px";
-    try { idInput.value = localStorage.getItem(LS_CLIENT_ID) || ""; } catch (e) {}
-    details.appendChild(idInput);
-    var saveBtn = el("button", BTN_SOFT + ";margin-top:8px", "クライアントIDを保存");
-    saveBtn.type = "button";
-    saveBtn.addEventListener("click", function () {
-      try {
-        var v = idInput.value.trim();
-        if (v) localStorage.setItem(LS_CLIENT_ID, v);
-        else localStorage.removeItem(LS_CLIENT_ID);
-      } catch (e) {}
-      setStatus(idInput.value.trim()
-        ? "保存しました。「Googleアカウントで連携して同期」を押してください。"
-        : "クライアントIDを消しました。", false);
-      renderSettings(host);
-    });
-    details.appendChild(saveBtn);
-    card.appendChild(details);
+    var links = el("p",
+      "margin:14px 0 0;font-size:12px;font-weight:700;line-height:1.9;color:var(--dim)");
+    links.innerHTML =
+      '<a href="about.html" style="color:var(--accent-deep)">アプリについて</a> ・ ' +
+      '<a href="privacy.html" style="color:var(--accent-deep)">プライバシーポリシー</a> ・ ' +
+      '<a href="terms.html" style="color:var(--accent-deep)">利用規約</a><br>' +
+      '連携をやめたい場合は、<a href="https://myaccount.google.com/permissions" ' +
+      'target="_blank" rel="noopener" style="color:var(--accent-deep)">' +
+      'Googleアカウントの権限設定</a>から、このアプリへの許可を取り消してください。';
+    card.appendChild(links);
     host.appendChild(card);
   }
 
@@ -692,15 +682,7 @@
       "Googleカレンダーと同期");
     syncBtn.type = "button";
     syncBtn.addEventListener("click", function () { syncWithGoogle("schedule"); });
-    var icsBtn = el("button",
-      "flex:1;border:0;cursor:pointer;border-radius:999px;padding:10px 12px;" +
-      "background:var(--surface);color:var(--accent-deep);font-weight:800;font-size:13px;" +
-      "box-shadow:0 1px 3px rgba(58,36,56,.08)",
-      ".icsから取り込む");
-    icsBtn.type = "button";
-    icsBtn.addEventListener("click", function () { filePicker("schedule"); });
     wrap.appendChild(syncBtn);
-    wrap.appendChild(icsBtn);
     host.appendChild(wrap);
     var status = el("p",
       "display:none;margin:8px 0 0;font-size:13px;font-weight:800;line-height:1.6;text-align:center");

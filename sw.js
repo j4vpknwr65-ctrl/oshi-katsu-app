@@ -1,32 +1,72 @@
-// 推し活管理アプリ GitHub Pages版 service worker
-const CACHE = "oshi-katsu-v4";
-const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg",
+// 推し活管理アプリ（ベータ版） GitHub Pages版 service worker
+const CACHE = "oshi-katsu-v6";
+const CACHE_PREFIX = "oshi-katsu-";
+const SHELL = ["./", "./index.html", "./about.html", "./privacy.html", "./terms.html",
+  "./manifest.webmanifest", "./icon.svg",
   "./assets/app.css", "./assets/app.js", "./assets/gcal.js", "./assets/img-rewrite.js"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // Cache each shell file individually so one failure (e.g. a file that
+  // is temporarily missing) does not abort the whole precache/install.
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.allSettled(SHELL.map((url) => c.add(url))))
+      .then(() => self.skipWaiting())
+  );
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys()
+      // Only delete this app's own old caches; other apps sharing the
+      // same origin keep theirs.
+      .then((keys) => Promise.all(
+        keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE)
+          .map((k) => caches.delete(k))
+      ))
       .then(() => self.clients.claim())
   );
 });
+
+function cacheIfOk(request, res) {
+  // Never cache error responses (404/500 etc.) or partial content.
+  if (res && res.ok && res.status === 200) {
+    const copy = res.clone();
+    caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => {});
+  }
+  return res;
+}
+
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   // 画像データファイルは大きいのでキャッシュ優先、他はネットワーク優先で更新を拾う
   if (/assets-img-\d+\.js$/.test(url.pathname)) {
-    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(e.request, copy));
-      return res;
-    })));
+    e.respondWith(
+      caches.match(e.request).then((hit) =>
+        hit || fetch(e.request).then((res) => cacheIfOk(e.request, res))
+      )
+      // On failure, let the plain network error surface; do not serve
+      // index.html in place of a script.
+    );
     return;
   }
-  e.respondWith(fetch(e.request).then((res) => {
-    const copy = res.clone();
-    caches.open(CACHE).then((c) => c.put(e.request, copy));
-    return res;
-  }).catch(() => caches.match(e.request).then((hit) => hit || caches.match("./index.html"))));
+  e.respondWith(
+    fetch(e.request)
+      .then((res) => cacheIfOk(e.request, res))
+      .catch((err) => {
+        // Offline fallback to the app shell is only for page
+        // navigations. Assets (JS/CSS/images) never get index.html:
+        // they get their cached copy if one exists, otherwise the
+        // plain network error.
+        if (e.request.mode === "navigate") {
+          return caches.match(e.request)
+            .then((hit) => hit || caches.match("./index.html"))
+            .then((hit) => hit || Promise.reject(err));
+        }
+        return caches.match(e.request).then((hit) => {
+          if (hit) return hit;
+          throw err;
+        });
+      })
+  );
 });
