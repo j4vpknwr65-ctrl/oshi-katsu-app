@@ -91,7 +91,22 @@
   var LIVE_WORDS = ["ライブ", "公演", "ワンマン", "生誕", "招待", "オフ会", "イベント",
     "フェス", "物販", "チェキ", "撮影会", "握手会", "現場", "対バン", "定期公演",
     "卒業公演", "デビュー", "リリイベ", "リリースイベント", "特典会", "サイン会"];
+  /* Work schedules: a title containing 「サンワ」 (e.g. サンワ（半休）,
+     サンワ（仕事納め）) is always work, never a live event, no matter
+     what the venue/memo says or whether the live-only filter is on.
+     Such events are never imported, and copies imported earlier are
+     removed on sync or via the bulk-delete button in settings. */
+  function isWorkTitle(title) {
+    var t = String(title || "").replace(/[\s　]+/g, "");
+    return t.indexOf("サンワ") !== -1 || t.indexOf("ｻﾝﾜ") !== -1;
+  }
+  function isImportedPlan(p) {
+    return p.source === "calendar" && p.externalId &&
+      (p.externalId.indexOf("gcal:") === 0 ||
+        p.externalId.indexOf("ics:") === 0);
+  }
   function isLiveEvent(ev, oshiNames) {
+    if (isWorkTitle(ev.title)) return false;
     var hay = ev.title + " " + (ev.venue || "") + " " + (ev.memo || "");
     for (var i = 0; i < LIVE_WORDS.length; i++) {
       if (hay.indexOf(LIVE_WORDS[i]) !== -1) return true;
@@ -143,6 +158,9 @@
          pruning below must not treat it (or a copy imported earlier
          with the filter off) as vanished. */
       seenExternal[ev.externalId] = true;
+      /* Work schedules (サンワ) are never imported, filter or not,
+         so a bulk-deleted work plan cannot come back on re-sync. */
+      if (isWorkTitle(ev.title)) { skipped++; return; }
       if (opts.onlyLive && !isLiveEvent(ev, oshiNames)) { skipped++; return; }
       if (hidden[ev.date + "|" + ev.title]) { skipped++; return; }
       var times = parseOpenStart(ev.memo, ev.startTime);
@@ -204,28 +222,39 @@
     });
 
     var removed = 0;
-    if (opts.pruneVanished || opts.onlyLive) {
+    {
       store.plans = store.plans.filter(function (p) {
         /* With the live-only filter on, also remove non-live plans
            imported earlier with the filter off (e.g. work events):
            turning the filter back on and re-syncing is how the user
            asks for them to go away. This covers plans imported via
            Google sync and via .ics alike. Hand-typed and hand-edited
-           plans, and past plans, are never removed. Vanished-event
-           pruning still only applies to the syncing source, so a
-           partial .ics file cannot delete other plans. */
+           plans, and past plans, are otherwise never removed.
+           Exception: imported work plans (サンワ) are always removed,
+           past or hand-edited included, because they are work, not
+           live events; hand-typed plans (source "manual") still stay.
+           Vanished-event pruning still only applies to the syncing
+           source, so a partial .ics file cannot delete other plans. */
         var live = isLiveEvent(
           { title: p.title, venue: p.venue, memo: p.memo }, oshiNames);
-        var importedAny = p.source === "calendar" && !p.userEdited &&
-          p.date >= today && p.externalId &&
-          (p.externalId.indexOf("gcal:") === 0 ||
-            p.externalId.indexOf("ics:") === 0);
+        var importedAny = isImportedPlan(p) && !p.userEdited &&
+          p.date >= today;
         var imported = importedAny &&
           p.externalId.indexOf(opts.prunePrefix || "gcal:") === 0;
-        var excludedByFilter = importedAny && opts.onlyLive && !live;
+        var importedWork = isImportedPlan(p) && isWorkTitle(p.title);
+        var excludedByFilter = importedWork ||
+          (importedAny && opts.onlyLive && !live);
         var vanish = !!opts.pruneVanished && imported &&
           !seenExternal[p.externalId] && (!opts.onlyLive || live);
-        if (excludedByFilter || vanish) removed++;
+        if (excludedByFilter || vanish) {
+          removed++;
+          var key = p.date + "|" + p.title;
+          if (!hidden[key]) {
+            hidden[key] = true;
+            store.hiddenCalendarKeys = store.hiddenCalendarKeys || [];
+            store.hiddenCalendarKeys.push(key);
+          }
+        }
         return !(excludedByFilter || vanish);
       });
     }
@@ -539,6 +568,49 @@
     });
   }
 
+  /* ---------- bulk delete of imported work plans ---------- */
+  function workPlansIn(store) {
+    return (store.plans || []).filter(function (p) {
+      return isImportedPlan(p) && isWorkTitle(p.title);
+    });
+  }
+  function deleteImportedWorkPlans() {
+    if (busy) return;
+    busy = true;
+    loadStore().then(function (store) {
+      if (!store || !Array.isArray(store.plans)) {
+        throw new Error("アプリのデータを読み込めませんでした。ホームを開いてからもう一度お試しください");
+      }
+      var targets = workPlansIn(store);
+      if (!targets.length) {
+        setStatus("取り込み済みの「サンワ」予定はありませんでした。", false);
+        return null;
+      }
+      var ok = window.confirm(
+        "取り込み済みの仕事予定「サンワ」を" + targets.length + "件削除しますか？\n" +
+        "手入力した予定は消えません。削除後は、もう一度同期しても戻りません。");
+      if (!ok) return null;
+      var targetIds = {};
+      targets.forEach(function (p) { targetIds[p.id] = true; });
+      store.hiddenCalendarKeys = store.hiddenCalendarKeys || [];
+      targets.forEach(function (p) {
+        var key = p.date + "|" + p.title;
+        if (store.hiddenCalendarKeys.indexOf(key) === -1) {
+          store.hiddenCalendarKeys.push(key);
+        }
+      });
+      store.plans = store.plans.filter(function (p) { return !targetIds[p.id]; });
+      return saveStore(store).then(function () {
+        setStatus("仕事予定「サンワ」を" + targets.length +
+          "件削除しました。予定に反映します…", false);
+        try { sessionStorage.setItem("oshi-open-tab", "schedule"); } catch (e) {}
+        setTimeout(function () { location.reload(); }, 1100);
+      });
+    }).catch(function (err) {
+      setStatus(err && err.message ? err.message : "削除に失敗しました", true);
+    }).then(function () { busy = false; });
+  }
+
   /* ---------- UI ---------- */
   var statusEls = [];
   function setStatus(msg, isError) {
@@ -638,6 +710,22 @@
     liveLabel.appendChild(liveCheck);
     liveLabel.appendChild(document.createTextNode("現場らしい予定だけ取り込む（仕事や日常の予定は除く）"));
     card.appendChild(liveLabel);
+    card.appendChild(el("p",
+      "margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
+      "「サンワ」の予定は仕事として扱い、取り込みません。すでに取り込まれている分は、下のボタンでまとめて削除できます（手入力した予定は消えません）。"));
+    var workBtn = el("button", BTN_SOFT + ";margin-top:10px",
+      "取り込み済みの仕事予定「サンワ」を一括削除");
+    workBtn.type = "button";
+    workBtn.addEventListener("click", deleteImportedWorkPlans);
+    card.appendChild(workBtn);
+    loadStore().then(function (store) {
+      if (!store || !Array.isArray(store.plans)) return;
+      var n = workPlansIn(store).length;
+      workBtn.textContent = n
+        ? "取り込み済みの仕事予定「サンワ」を一括削除（" + n + "件）"
+        : "取り込み済みの仕事予定「サンワ」はありません";
+      if (!n) workBtn.disabled = true;
+    }).catch(function () {});
 
     var icsDetails = el("details", "margin-top:14px");
     var icsSummary = el("summary",
