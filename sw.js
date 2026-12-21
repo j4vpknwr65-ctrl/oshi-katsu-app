@@ -1,7 +1,7 @@
 // 推し活管理アプリ（ベータ版） GitHub Pages版 service worker
-const CACHE = "oshi-katsu-v7";
+const CACHE = "oshi-katsu-v8";
 const CACHE_PREFIX = "oshi-katsu-";
-const SHELL = ["./", "./index.html", "./about.html", "./privacy.html", "./terms.html",
+const SHELL = ["./", "./index.html", "./about.html", "./privacy.html", "./terms.html", "./invite.html", "./invite-og.svg",
   "./manifest.webmanifest", "./icon.svg",
   "./assets/app.css", "./assets/app.js", "./assets/gcal.js", "./assets/img-rewrite.js"];
 
