@@ -589,11 +589,11 @@
       }
       var targets = workPlansIn(store);
       if (!targets.length) {
-        setStatus("取り込み済みの「サンワ」予定はありませんでした。", false);
+        setStatus("取り込み済みの仕事予定はありませんでした。", false);
         return null;
       }
       var ok = window.confirm(
-        "取り込み済みの仕事予定「サンワ」を" + targets.length + "件削除しますか？\n" +
+        "取り込み済みの仕事予定を" + targets.length + "件削除しますか？\n" +
         "手入力した予定は消えません。削除後は、もう一度同期しても戻りません。");
       if (!ok) return null;
       var targetIds = {};
@@ -607,7 +607,7 @@
       });
       store.plans = store.plans.filter(function (p) { return !targetIds[p.id]; });
       return saveStore(store).then(function () {
-        setStatus("仕事予定「サンワ」を" + targets.length +
+        setStatus("仕事予定を" + targets.length +
           "件削除しました。予定に反映します…", false);
         try { sessionStorage.setItem("oshi-open-tab", "schedule"); } catch (e) {}
         setTimeout(function () { location.reload(); }, 1100);
@@ -716,21 +716,23 @@
     liveLabel.appendChild(liveCheck);
     liveLabel.appendChild(document.createTextNode("現場らしい予定だけ取り込む（仕事や日常の予定は除く）"));
     card.appendChild(liveLabel);
-    card.appendChild(el("p",
-      "margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
-      "「サンワ」の予定は仕事として扱い、取り込みません。すでに取り込まれている分は、下のボタンでまとめて削除できます（手入力した予定は消えません）。"));
-    var workBtn = el("button", BTN_SOFT + ";margin-top:10px",
-      "取り込み済みの仕事予定「サンワ」を一括削除");
+    // 仕事など現場に関係ない取り込み済み予定がある場合だけ、整理用ボタンを出す
+    var workNote = el("p",
+      "display:none;margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
+      "仕事など現場に関係ない予定が取り込まれているため、下のボタンでまとめて削除できます（手入力した予定は消えません。削除後は同期しても戻りません）。");
+    card.appendChild(workNote);
+    var workBtn = el("button", BTN_SOFT + ";display:none;margin-top:10px",
+      "取り込み済みの仕事予定を一括削除");
     workBtn.type = "button";
     workBtn.addEventListener("click", deleteImportedWorkPlans);
     card.appendChild(workBtn);
     loadStore().then(function (store) {
       if (!store || !Array.isArray(store.plans)) return;
       var n = workPlansIn(store).length;
-      workBtn.textContent = n
-        ? "取り込み済みの仕事予定「サンワ」を一括削除（" + n + "件）"
-        : "取り込み済みの仕事予定「サンワ」はありません";
-      if (!n) workBtn.disabled = true;
+      if (!n) return;
+      workNote.style.display = "block";
+      workBtn.style.display = "flex";
+      workBtn.textContent = "取り込み済みの仕事予定を一括削除（" + n + "件）";
     }).catch(function () {});
 
     var icsDetails = el("details", "margin-top:14px");
@@ -778,6 +780,9 @@
     syncBtn.addEventListener("click", function () { syncWithGoogle("schedule"); });
     wrap.appendChild(syncBtn);
     host.appendChild(wrap);
+    host.appendChild(el("p",
+      "margin:6px 0 0;font-size:11px;font-weight:700;line-height:1.6;color:var(--dim);text-align:center",
+      "※Googleカレンダー連携は現在、テスト協力者として登録されたアカウントだけが使えます。登録されていない場合は予定を手入力してください。"));
     var status = el("p",
       "display:none;margin:8px 0 0;font-size:13px;font-weight:800;line-height:1.6;text-align:center");
     status.setAttribute("role", "status");

@@ -123,6 +123,29 @@
   .card ul { margin: 0; padding-left: 1.25em; color: #5c4659; font-size: 14px; font-weight: 600; line-height: 2; }
   .card p { margin: 0; color: #5c4659; font-size: 14px; font-weight: 600; line-height: 1.9; }
   .note { border-color: #fde68a; background: #fffbeb; }
+  .guide { border-color: #f59e0b; background: #fffbeb; }
+  .guide h3 { color: #b45309; }
+  .guide ol { margin: 0; padding-left: 1.4em; color: #5c4659; font-size: 14px; font-weight: 700; line-height: 1.95; }
+  .guide .warn { background: #fef3c7; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .inapp-banner { display: none; background: #dc2626; color: #fff; border-radius: 14px;
+    padding: 12px 14px; margin-top: 16px; font-size: 14px; font-weight: 800; line-height: 1.8; }
+  body.inapp .inapp-banner { display: block; }
+  .phone { width: min(270px, 78vw); margin: 6px auto 2px; border: 3px solid #3a2438; border-radius: 34px;
+    background: #fffafc; padding: 14px 14px 10px; box-shadow: 0 16px 32px rgba(58,36,56,.18); }
+  .phone .p-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:900; color:#db2777; }
+  .phone .p-hero { margin-top:10px; border-radius:20px; padding:14px; color:#fff;
+    background: linear-gradient(140deg,#ff4d8d,#f472b6 60%,#67e8f9); }
+  .phone .p-hero b { font-size:15px; } .phone .p-hero .days { font-size:34px; font-weight:900; line-height:1.15; }
+  .phone .p-hero span { font-size:12px; font-weight:800; opacity:.95; }
+  .phone .p-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+  .phone .p-cheki { aspect-ratio:54/86; border-radius:8px; background:#fff; border:1.5px solid #fbcfe8;
+    display:flex; align-items:center; justify-content:center; font-size:20px; color:#f472b6; }
+  .phone .p-plan { margin-top:12px; background:#fff; border:1.5px solid #fbcfe8; border-radius:14px;
+    padding:9px 12px; font-size:12px; font-weight:800; color:#5c4659; line-height:1.7; }
+  .phone .p-nav { display:flex; justify-content:space-around; margin-top:12px; padding-top:9px;
+    border-top:1.5px solid #fde7f1; font-size:10px; font-weight:900; color:#9b8296; }
+  .phone .p-nav b { color:#db2777; }
+  .mock-cap { text-align:center; font-size:12px; font-weight:800; color:#9b8296; margin-top:8px; }
 
   .secretary { display:flex; align-items:center; gap:14px; max-width:460px; margin:4px auto 22px;
     animation: secretaryIn .9s cubic-bezier(.2,.9,.3,1.2) both; }
@@ -181,6 +204,17 @@
   </div>
 
   <div class="reveal" id="reveal">
+    <p class="inapp-banner" role="alert">⚠ いまLINE／Xなどのアプリ内ブラウザで開いています。このまま登録すると、後でSafariやChromeで開いたときにデータが消えたように見えてしまいます。まず下の手順でSafari／Chromeに開き直してください。</p>
+    <section class="card guide" aria-label="開き方ガイド">
+      <h3>⚠ まず開き方を確認してください</h3>
+      <p class="warn">このアプリのデータは「開いたブラウザの中」に保存されます。LINEやXのアプリ内ブラウザで登録すると、後でSafari／Chromeやホーム画面から開いたときに保存場所が分かれて、<b>データが消えたように見えてしまいます</b>。登録を始める前に、必ずふだん使うブラウザで開き直してください。</p>
+      <ol>
+        <li><b>iPhoneの方：</b>画面の「…」や共有ボタンから「Safariで開く」を選ぶ。見つからない場合は、このページのURLをコピーしてSafariに貼り付けて開く。</li>
+        <li><b>Androidの方：</b>画面の「…」メニューから「Chromeで開く」／「ブラウザで開く」を選ぶ。見つからない場合はURLをコピーしてChromeに貼り付けて開く。</li>
+        <li>開き直したら、この招待券を開封して「招待を受けてアプリを開く」をタップ。</li>
+        <li><b>ホーム画面への追加は、アプリを開いた画面で</b>行ってください（iPhone：Safariの共有ボタン→「ホーム画面に追加」／Android：Chromeの「…」→「ホーム画面に追加」）。この招待券ページ自体を追加しないでください。</li>
+      </ol>
+    </section>
     <section class="ticket" aria-label="招待券">
       <span class="badge">ベータ版 テストユーザー招待</span>
       <h2>推し活をもっと楽しく、<br />ひとつのアプリで。</h2>
@@ -206,9 +240,21 @@
       </ul>
     </section>
 
+    <section class="card" aria-label="アプリ画面イメージ">
+      <h3>アプリ画面イメージ</h3>
+      <div class="phone" aria-hidden="true">
+        <div class="p-head"><span>推し活管理アプリ</span><span>ベータ版</span></div>
+        <div class="p-hero"><b>推しの名前</b><div class="days">100日</div><span>を推して 100日になりました</span></div>
+        <div class="p-grid"><div class="p-cheki">♥</div><div class="p-cheki">✦</div><div class="p-cheki">♥</div></div>
+        <div class="p-plan">📅 次の現場：ライブ（開場17:30／開演18:00）<br />🎫 チケット：購入済み</div>
+        <div class="p-nav"><b>ホーム</b><span>チェキ</span><span>予定</span><span>ガチャ</span><span>推し</span><span>設定</span></div>
+      </div>
+      <p class="mock-cap">ホーム画面のイメージです（実際の画面とは少し異なります）</p>
+    </section>
+
     <section class="card">
       <h3>使い方</h3>
-      <p>iPhoneの方はSafariで開いて、共有ボタン →「ホーム画面に追加」すると、アプリのように使えます。Androidの方もブラウザからそのまま使えます。</p>
+      <p>まず上の「開き方ガイド」のとおり、Safari（iPhone）／Chrome（Android）で開き直してから「招待を受けてアプリを開く」をタップしてください。ホーム画面への追加は、アプリを開いた画面で行います（iPhone：共有ボタン→「ホーム画面に追加」／Android：Chromeの「…」→「ホーム画面に追加」）。この招待券ページ自体は追加しないでください。</p>
     </section>
 
     <section class="card note">
@@ -229,6 +275,13 @@
 <script>
 (function () {
   var opened = false;
+  // LINE / X / Facebook などのアプリ内ブラウザ検知（データ保存場所が分かれる事故防止）
+  try {
+    var ua = navigator.userAgent || "";
+    if (/Line\/|Twitter|FBAN|FBAV|Instagram|MicroMessenger/i.test(ua)) {
+      document.body.classList.add("inapp");
+    }
+  } catch (e) {}
   var env = document.getElementById("envelope");
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -287,7 +340,7 @@
     opened = true;
     document.body.classList.add("opened");
     var msg = document.getElementById("secretaryMsg");
-    if (msg) msg.innerHTML = "<b>ありがとうございます！</b><br />招待券の中身をご案内しますね。";
+    if (msg) msg.innerHTML = "<b>ありがとうございます！</b><br />まず開き方ガイドを確認してから、招待券の中身をご案内しますね。";
     setTimeout(confettiBurst, reduce ? 0 : 550);
     setTimeout(function () {
       document.getElementById("reveal").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
