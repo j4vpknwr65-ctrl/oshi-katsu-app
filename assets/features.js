@@ -848,6 +848,207 @@
     });
   }
 
+  /* ---------- エグゾディアパーツ獲得状況 ---------- */
+  // ソロポーズガチャの5パーツ（本体・右腕・左腕・右脚・左脚）。
+  // 所持状況は本体データ（owned）に保存され、バックアップにも含まれる。
+  var EXODIA_PARTS = [
+    { id: "pose-solo-exodia-rarm", label: "右腕", left: "0%", top: "0%" },
+    { id: "pose-solo-exodia", label: "本体", left: "31.25%", top: "2.34%" },
+    { id: "pose-solo-exodia-larm", label: "左腕", left: "62.5%", top: "0%" },
+    { id: "pose-solo-exodia-rleg", label: "右脚", left: "0%", top: "43.75%" },
+    { id: "pose-solo-exodia-lfoot", label: "左脚", left: "62.5%", top: "43.75%" }
+  ];
+  var LS_EXODIA_SEEN = "oshi-exodia-seen-count";
+  var lastStore = null;
+
+  function exodiaOwned(store) {
+    var owned = {};
+    ((store && store.owned) || []).forEach(function (o) {
+      if (o && o.itemId) owned[o.itemId] = o.count || 1;
+    });
+    return EXODIA_PARTS.map(function (p) {
+      return { id: p.id, label: p.label, left: p.left, top: p.top,
+        count: owned[p.id] || 0 };
+    });
+  }
+  function exodiaCount(store) {
+    return exodiaOwned(store).filter(function (p) { return p.count > 0; }).length;
+  }
+
+  function openExodiaModal(store) {
+    var existing = document.getElementById("oshi-exodia-modal");
+    if (existing) existing.remove();
+    var parts = exodiaOwned(store);
+    var count = parts.filter(function (p) { return p.count > 0; }).length;
+    var complete = count >= 5;
+    var overlay = el("div",
+      "position:fixed;inset:0;z-index:80;display:flex;align-items:center;" +
+      "justify-content:center;background:rgba(10,4,24,.72);padding:16px;box-sizing:border-box;overflow-y:auto");
+    overlay.id = "oshi-exodia-modal";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "エグゾディアパーツ獲得状況");
+    var card = el("div",
+      "width:100%;max-width:440px;border-radius:24px;background:var(--surface,#fff);" +
+      "padding:20px 18px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.4);box-sizing:border-box;" +
+      (complete ? "border:3px solid #f5b301" : ""));
+    card.appendChild(el("h2",
+      "margin:0;font-size:20px;font-weight:900;color:var(--text,#2b1630)",
+      complete ? "🎉 エグゾディア完成！" : "エグゾディアパーツ獲得状況"));
+    card.appendChild(el("p",
+      "margin:6px 0 0;font-size:14px;font-weight:800;color:var(--dim,#7d5a70)",
+      complete
+        ? "5パーツすべてそろいました！封印が解けて全身が現れたよ！"
+        : "所持 " + count + " / 5 パーツ。5枚そろうと全身が完成するよ"));
+    var stage = el("div",
+      "position:relative;margin:14px auto 0;width:100%;max-width:384px;aspect-ratio:9/8;" +
+      "overflow:hidden;border-radius:16px;box-sizing:border-box;" +
+      "background:radial-gradient(120% 100% at 50% 40%, #3b1163 0%, #1c0f2e 70%)" +
+      (complete ? ";box-shadow:0 0 0 3px #f5b301,0 0 34px rgba(245,179,1,.75)" : ""));
+    stage.setAttribute("role", "img");
+    stage.setAttribute("aria-label",
+      "エグゾディア5パーツの配置（所持" + count + "枚）");
+    if (complete) {
+      for (var i = 0; i < 36; i++) {
+        var conf = el("span",
+          "position:absolute;top:0;width:7px;height:7px;border-radius:2px;" +
+          "left:" + ((i * 37) % 100) + "%;background:" +
+          ["#ff5c8a", "#ffb26b", "#ffe66d", "#8be28b", "#4fc3ff", "#c39bff"][i % 6] +
+          ";animation-delay:" + ((i * 13) % 24) / 10 + "s");
+        conf.className = "gacha-confetti";
+        conf.setAttribute("aria-hidden", "true");
+        stage.appendChild(conf);
+      }
+    }
+    parts.forEach(function (p) {
+      var slot = el("span",
+        "position:absolute;display:block;width:37.5%;aspect-ratio:3/4;overflow:hidden;" +
+        "border-radius:6px;left:" + p.left + ";top:" + p.top + ";" +
+        (p.count > 0
+          ? "box-shadow:0 0 0 2px rgba(255,255,255,.35)"
+          : "box-shadow:0 0 0 1px rgba(255,255,255,.25)"));
+      if (p.count > 0) {
+        var img = document.createElement("img");
+        img.alt = "エグゾディア・" + p.label;
+        img.draggable = false;
+        img.style.cssText = "display:block;width:100%;height:100%;object-fit:cover";
+        img.src = "assets/pose/" + p.id + ".webp";
+        slot.appendChild(img);
+      } else {
+        slot.appendChild(el("span",
+          "display:flex;width:100%;height:100%;align-items:center;justify-content:center;" +
+          "background:rgba(42,24,69,.92);font-size:34px;font-weight:900;color:rgba(255,255,255,.4)",
+          "？"));
+      }
+      slot.appendChild(el("span",
+        "position:absolute;left:4px;bottom:4px;border-radius:999px;padding:1px 8px;" +
+        "font-size:11px;font-weight:900;color:#fff;background:rgba(0,0,0,.62)",
+        p.label + (p.count > 1 ? " ×" + p.count : "")));
+      stage.appendChild(slot);
+    });
+    card.appendChild(stage);
+    card.appendChild(el("p",
+      "margin:12px 0 0;font-size:13px;font-weight:700;line-height:1.7;color:var(--dim,#7d5a70)",
+      complete
+        ? "おめでとう！図鑑のカード詳細でも完成イメージが見られます。"
+        : "パーツはソロポーズガチャで引けます。ダブった分はポイント還元されます。"));
+    var btn = el("button",
+      "margin-top:16px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--accent,#ff4d8d);color:#fff;padding:13px;font-weight:800;" +
+      "font-size:15px;min-height:48px", complete ? "やったー！" : "閉じる");
+    btn.type = "button";
+    btn.setAttribute("aria-label", "エグゾディアパーツ獲得状況を閉じる");
+    btn.addEventListener("click", function () { overlay.remove(); });
+    card.appendChild(btn);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  }
+
+  function renderExodia(store) {
+    if (!store) return;
+    var count = exodiaCount(store);
+    // ガチャ画面に後から開ける導線を置く
+    var main = document.querySelector("main");
+    var entry = document.getElementById("oshi-exodia-entry");
+    if (main && currentTab() === "ガチャ") {
+      var label = "🧩 エグゾディアパーツ獲得状況（" + count + " / 5）";
+      if (!entry) {
+        entry = el("button",
+          "display:block;width:100%;margin:0 0 14px;border:2px solid #8b7cf6;cursor:pointer;" +
+          "border-radius:16px;background:linear-gradient(135deg,#3b1163,#6d28d9);color:#fff;" +
+          "padding:13px;font-weight:900;font-size:15px;min-height:52px;box-sizing:border-box",
+          label);
+        entry.id = "oshi-exodia-entry";
+        entry.type = "button";
+        entry.setAttribute("aria-label", "エグゾディアパーツ獲得状況を開く");
+        entry.addEventListener("click", function () {
+          openExodiaModal(lastStore || store);
+        });
+        main.insertBefore(entry, main.firstChild);
+      } else if (entry.textContent !== label) {
+        entry.textContent = label;
+      }
+    } else if (entry) {
+      entry.remove();
+    }
+    // 新しくパーツを獲得したら状況画面を出す（ガチャ結果を閉じたあと）
+    var seenRaw = lsGet(LS_EXODIA_SEEN);
+    if (seenRaw === null) { lsSet(LS_EXODIA_SEEN, String(count)); return; }
+    var seen = parseInt(seenRaw, 10);
+    if (isNaN(seen)) seen = count;
+    if (count < seen) { lsSet(LS_EXODIA_SEEN, String(count)); return; }
+    if (count > seen) {
+      var busy = document.querySelector('[role="dialog"][aria-label$="の演出"]') ||
+        document.querySelector('[role="dialog"][aria-label="ベータ版の案内"]') ||
+        document.getElementById("oshi-invite-bonus-modal") ||
+        document.getElementById("oshi-exodia-modal");
+      if (busy) return; // 結果画面などが閉じたら次の描画で出す
+      lsSet(LS_EXODIA_SEEN, String(count));
+      openExodiaModal(store);
+    }
+  }
+
+  /* ---------- 招待特典ボーナスのお知らせ ---------- */
+  // 本体が招待券経由（?from=invite）の初回に500ptを付与し、
+  // localStorage "oshi-invite-bonus-notice" を立てる。ベータ案内を
+  // 閉じたあとに表示して、読み飛ばされないようにする。
+  function renderInviteBonus() {
+    if (lsGet("oshi-invite-bonus-notice") !== "1") return;
+    if (document.getElementById("oshi-invite-bonus-modal")) return;
+    if (document.querySelector('[role="dialog"][aria-label="ベータ版の案内"]')) return;
+    if (!document.querySelector('nav[aria-label="メインメニュー"]')) return;
+    var overlay = el("div",
+      "position:fixed;inset:0;z-index:80;display:flex;align-items:center;" +
+      "justify-content:center;background:rgba(0,0,0,.55);padding:20px;box-sizing:border-box");
+    overlay.id = "oshi-invite-bonus-modal";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "招待特典のお知らせ");
+    var card = el("div",
+      "width:100%;max-width:360px;border-radius:24px;background:var(--surface,#fff);" +
+      "padding:24px 20px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.3);box-sizing:border-box");
+    card.appendChild(el("div", "font-size:40px;line-height:1", "🎁"));
+    card.appendChild(el("h2",
+      "margin:10px 0 0;font-size:19px;font-weight:900;color:var(--text,#2b1630)",
+      "招待特典として500ptをプレゼントしました"));
+    card.appendChild(el("p",
+      "margin:10px 0 0;font-size:14px;font-weight:700;line-height:1.8;color:var(--dim,#7d5a70)",
+      "ガチャ10連1回分のポイントです。ガチャ画面から使ってみてください。"));
+    var btn = el("button",
+      "margin-top:18px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--accent,#ff4d8d);color:#fff;padding:13px;font-weight:800;" +
+      "font-size:15px;min-height:48px", "ありがとう！");
+    btn.type = "button";
+    btn.setAttribute("aria-label", "招待特典のお知らせを閉じる");
+    btn.addEventListener("click", function () {
+      try { localStorage.removeItem("oshi-invite-bonus-notice"); } catch (e) {}
+      overlay.remove();
+    });
+    card.appendChild(btn);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  }
+
   /* ---------- 全体レンダリング ---------- */
   var rendering = false;
   var pendingForce = false;
@@ -856,11 +1057,14 @@
     rendering = true;
     loadStore().then(function (store) {
       rendering = false;
+      lastStore = store;
       try {
         renderHome(store);
         renderDeadlines(store);
         renderRestoreGuide();
         renderResultShare();
+        renderInviteBonus();
+        renderExodia(store);
       } catch (e) { /* オーバーレイの失敗で本体を止めない */ }
       if (pendingForce) { pendingForce = false; render(true); }
     }).catch(function () { rendering = false; });
