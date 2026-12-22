@@ -137,8 +137,64 @@
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
   }
-  // spec: {kicker, title, big, sub, color}
-  function drawShareImage(spec) {
+  // 文字が maxWidth に収まるまでフォントを縮める。それでも収まらなければ
+  // 末尾を「…」で省略して返す（フォントは ctx に設定済み）。
+  function fitText(ctx, text, maxWidth, weight, startSize, minSize) {
+    var size = startSize;
+    var s = String(text || "");
+    ctx.font = weight + " " + size + "px sans-serif";
+    while (ctx.measureText(s).width > maxWidth && size > minSize) {
+      size -= 2;
+      ctx.font = weight + " " + size + "px sans-serif";
+    }
+    if (ctx.measureText(s).width > maxWidth) {
+      while (s.length > 1 && ctx.measureText(s + "…").width > maxWidth) {
+        s = s.slice(0, -1);
+      }
+      s += "…";
+    }
+    return s;
+  }
+  // 画像を枠いっぱいに切り取って描く（object-fit: cover 相当）。
+  function drawCover(ctx, img, x, y, w, h) {
+    var scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    var sw = w / scale, sh = h / scale;
+    var sx = (img.naturalWidth - sw) / 2, sy = (img.naturalHeight - sh) / 2;
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  }
+  // 端末内の画像（data:／blob:）だけを読み込む。外部URLは使わない
+  // （外部送信なし・Canvas汚染なし）。失敗したら null。
+  function loadShareImage(src) {
+    return new Promise(function (resolve) {
+      if (!src || !/^(data:|blob:)/.test(src)) { resolve(null); return; }
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { resolve(null); };
+      img.src = src;
+    });
+  }
+  // チェキ風の白フチフレームで1枚描く（中心 cx,cy・幅 w・回転 rot）。
+  function drawChekiFrame(ctx, img, cx, cy, w, rot) {
+    var h = w * 1.24, pad = w * 0.07;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.shadowColor = "rgba(58,20,50,0.35)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    drawCover(ctx, img, -w / 2 + pad, -h / 2 + pad, w - pad * 2, h - pad * 3.4);
+    ctx.restore();
+  }
+  // spec: {kicker, title, name, group, big, sub, color, photo, collage}
+  // photo は推しの写真1枚、collage は当月チェキの配列（どちらも data URL）。
+  // images は読み込み済み {photo: Image|null, collage: [Image]}。
+  function drawShareImage(spec, images) {
+    images = images || {};
     var W = 1080, H = 1080;
     var canvas = document.createElement("canvas");
     canvas.width = W; canvas.height = H;
@@ -158,35 +214,91 @@
       ctx.beginPath(); ctx.arc(c[0], c[1], c[2], 0, Math.PI * 2); ctx.fill();
     });
     ctx.globalAlpha = 1;
-    // 中央カード
+    var collage = (images.collage || []).filter(Boolean);
+    var hasPhoto = !!images.photo;
+    // 中央カード（写真ありのときは少し大きくする）
+    var cardY = hasPhoto ? 110 : 190;
+    var cardH = hasPhoto ? 740 : 620;
     ctx.fillStyle = "rgba(255,255,255,0.96)";
-    roundRect(ctx, 90, 190, W - 180, 620, 48);
+    roundRect(ctx, 90, cardY, W - 180, cardH, 48);
     ctx.fill();
     ctx.textAlign = "center";
     ctx.fillStyle = "#c2185b";
     ctx.font = "800 40px sans-serif";
-    ctx.fillText(spec.kicker || "推し活管理アプリ", W / 2, 300);
-    ctx.fillStyle = "#3a2438";
-    ctx.font = "900 58px sans-serif";
-    var titleLines = wrapText(ctx, spec.title || "", W - 300).slice(0, 2);
-    titleLines.forEach(function (line, i) {
-      ctx.fillText(line, W / 2, 385 + i * 72);
-    });
-    var bigY = 385 + titleLines.length * 72 + 130;
-    ctx.fillStyle = color;
-    ctx.font = "900 150px sans-serif";
-    var big = String(spec.big || "");
-    while (ctx.measureText(big).width > W - 260 && big.length > 1) {
-      var size = parseInt(ctx.font, 10) - 10;
-      if (size < 60) break;
-      ctx.font = "900 " + size + "px sans-serif";
+    ctx.fillText(spec.kicker || "推し活管理アプリ", W / 2, cardY + 78);
+
+    var cursorY = cardY + 118; // 次の要素の上端
+    if (hasPhoto) {
+      // 推しの写真（角丸・推しカラーの枠）
+      var pw = 250, ph = 250, px = (W - pw) / 2, py = cursorY;
+      ctx.save();
+      roundRect(ctx, px, py, pw, ph, 40);
+      ctx.clip();
+      drawCover(ctx, images.photo, px, py, pw, ph);
+      ctx.restore();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 8;
+      roundRect(ctx, px, py, pw, ph, 40);
+      ctx.stroke();
+      cursorY = py + ph + 22;
     }
+
+    if (spec.name) {
+      // 名前とグループ名は行を分ける。長いグループ名は文字を縮めて収める。
+      ctx.fillStyle = "#3a2438";
+      var nameText = fitText(ctx, spec.name, W - 280, "900",
+        hasPhoto ? 56 : 62, 34);
+      cursorY += hasPhoto ? 52 : 66;
+      ctx.fillText(nameText, W / 2, cursorY);
+      if (spec.group) {
+        ctx.fillStyle = "#7d5a70";
+        var groupText = fitText(ctx, "（" + spec.group + "）", W - 280,
+          "800", 40, 26);
+        cursorY += 54;
+        ctx.fillText(groupText, W / 2, cursorY);
+      }
+      cursorY += 30;
+    } else {
+      ctx.fillStyle = "#3a2438";
+      ctx.font = "900 58px sans-serif";
+      var titleLines = wrapText(ctx, spec.title || "", W - 300).slice(0, 2);
+      titleLines.forEach(function (line, i) {
+        ctx.fillText(line, W / 2, cursorY + 48 + i * 72);
+      });
+      cursorY += 48 + titleLines.length * 72;
+    }
+
+    var bigY = cursorY + (hasPhoto ? 118 : 130);
+    ctx.fillStyle = color;
+    var big = fitText(ctx, String(spec.big || ""), W - 260, "900",
+      hasPhoto ? 132 : 150, 60);
     ctx.fillText(big, W / 2, bigY);
-    ctx.fillStyle = "#7d5a70";
-    ctx.font = "800 42px sans-serif";
-    wrapText(ctx, spec.sub || "", W - 300).slice(0, 2).forEach(function (line, i) {
-      ctx.fillText(line, W / 2, bigY + 80 + i * 56);
-    });
+    if (spec.sub) {
+      ctx.fillStyle = "#7d5a70";
+      ctx.font = "800 42px sans-serif";
+      wrapText(ctx, spec.sub, W - 300).slice(0, 2).forEach(function (line, i) {
+        ctx.fillText(line, W / 2, bigY + 72 + i * 56);
+      });
+    }
+
+    if (collage.length) {
+      // 当月のチェキをフレームの周りにちりばめる（中央の文字は避ける）。
+      // 中央の文字（タイトル・枚数・フッター）に被らない配置。
+      // 1〜2枚はカード下部の空きに大きく、3枚以上は周りに散らす。
+      var spots = collage.length <= 2
+        ? [[195, 668, 235, -0.10], [885, 668, 235, 0.10]]
+        : [
+          [125, 192, 195, -0.14], [955, 192, 195, 0.12],
+          [126, 758, 190, 0.12], [954, 758, 190, -0.12],
+          [112, 505, 182, 0.10], [968, 505, 182, -0.10],
+          [540, 120, 168, -0.05], [308, 120, 158, 0.08]
+        ];
+      var picks = collage.slice(0, spots.length);
+      picks.forEach(function (img, i) {
+        var s = spots[i];
+        drawChekiFrame(ctx, img, s[0], s[1], s[2], s[3]);
+      });
+    }
     // フッター（アプリ名・製作者・招待券URL）
     ctx.fillStyle = "#ffffff";
     ctx.font = "900 44px sans-serif";
@@ -206,7 +318,20 @@
   }
   function openShareModal(spec, filename) {
     closeShareModal();
-    var canvas = drawShareImage(spec);
+    // 推しの写真・当月チェキを端末内から読み込んでから描く。
+    // 読み込めない画像は外して、写真なしでも成立させる。
+    return Promise.all([
+      loadShareImage(spec.photo),
+      Promise.all((spec.collage || []).map(loadShareImage))
+    ]).then(function (loaded) {
+      return openShareModalWith(spec, filename, {
+        photo: loaded[0],
+        collage: loaded[1].filter(Boolean)
+      });
+    });
+  }
+  function openShareModalWith(spec, filename, images) {
+    var canvas = drawShareImage(spec, images);
     var dataUrl = canvas.toDataURL("image/png");
     shareModal = el("div",
       "position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);" +
@@ -288,11 +413,29 @@
     if (diff === null) return null;
     return diff + (oshi.zeroDayStart === false ? 1 : 0);
   }
-  function monthChekiCount(store, today) {
+  function monthCheki(store, today) {
     var ym = (today || todayJst()).slice(0, 7);
     return (store && store.media || []).filter(function (m) {
       return m.kind === "cheki" && String(m.takenDate || "").slice(0, 7) === ym;
-    }).length;
+    }).sort(function (a, b) {
+      var d = String(b.takenDate || "").localeCompare(String(a.takenDate || ""));
+      return d || (b.id || 0) - (a.id || 0);
+    });
+  }
+  function monthChekiCount(store, today) {
+    return monthCheki(store, today).length;
+  }
+  // 当月チェキの画像URLを最大8枚。多いときは月全体から均等に拾う。
+  function monthChekiImages(store, today) {
+    var urls = monthCheki(store, today)
+      .map(function (m) { return m.url; })
+      .filter(function (u) { return u && /^(data:|blob:)/.test(u); });
+    if (urls.length <= 8) return urls;
+    var picked = [];
+    for (var i = 0; i < 8; i++) {
+      picked.push(urls[Math.floor(i * urls.length / 8)]);
+    }
+    return picked;
   }
 
   /* ---------- バックアップリマインド判定 ---------- */
@@ -467,7 +610,10 @@
     }
     var days = oshiDays(oshi, today);
     var monthCount = monthChekiCount(store, today);
-    var ssig = [oshi.id, oshi.name, days, monthCount, today].join("|");
+    var ssig = [oshi.id, oshi.name, oshi.groupName || "", days, monthCount,
+      today, (oshi.iconUrl || "").length,
+      monthCheki(store, today).map(function (m) { return m.id; }).join(",")
+    ].join("|");
     var scard = document.getElementById("features-share");
     if (!scard || scard.dataset.sig !== ssig) {
       if (scard) scard.remove();
@@ -480,7 +626,7 @@
         "シェア画像を作る"));
       scard.appendChild(el("p",
         "margin:6px 0 0;font-size:13px;font-weight:700;line-height:1.7;color:var(--dim)",
-        "XやLINEに貼れる画像をこの端末で作ります。入るのは選んだ数字と推しの名前だけです。"));
+        "XやLINEに貼れる画像をこの端末で作ります。推しの写真と今月のチェキも入ります。"));
       var srow = el("div", "display:grid;gap:8px;margin-top:12px");
       var daysBtn = el("button",
         "border:0;cursor:pointer;border-radius:999px;background:var(--accent);" +
@@ -490,8 +636,9 @@
       daysBtn.addEventListener("click", function () {
         openShareModal({
           kicker: "推して何日？",
-          title: oshi.name + (oshi.groupName ? "（" + oshi.groupName + "）" : "") +
-            "を推して",
+          name: oshi.name + "を推して",
+          group: oshi.groupName || "",
+          photo: oshi.iconUrl || null,
           big: days + (oshi.daysUnit || "日目"),
           sub: "これからも応援しています",
           color: oshi.color
@@ -511,6 +658,7 @@
           title: ym[0] + "年" + (+ym[1]) + "月のチェキは",
           big: monthCount + "枚",
           sub: oshi.name + "との思い出",
+          collage: monthChekiImages(store, today),
           color: oshi.color
         }, "oshi-cheki-month.png");
       });
@@ -1092,6 +1240,9 @@
     reminderState: reminderState,
     oshiDays: oshiDays,
     monthChekiCount: monthChekiCount,
+    monthChekiImages: monthChekiImages,
+    loadShareImage: loadShareImage,
+    openShareModal: openShareModal,
     todayJst: todayJst
   };
 })();
