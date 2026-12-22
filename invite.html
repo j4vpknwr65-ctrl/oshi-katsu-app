@@ -127,6 +127,28 @@
   .guide h3 { color: #b45309; }
   .guide ol { margin: 0; padding-left: 1.4em; color: #5c4659; font-size: 14px; font-weight: 700; line-height: 1.95; }
   .guide .warn { background: #fef3c7; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .guide .os-box { background: rgba(255,255,255,.75); border: 2px solid #fde68a; border-radius: 14px;
+    padding: 12px 14px; margin-top: 10px; }
+  .guide .os-box h4 { margin: 0 0 6px; font-size: 15px; color: #92400e; }
+  .guide .os-box p { font-size: 14px; line-height: 1.9; }
+  .guide .os-badge { display: none; background: #db2777; color: #fff; font-size: 11px; font-weight: 900;
+    padding: 2px 10px; border-radius: 999px; margin-left: 8px; vertical-align: middle; letter-spacing: .05em; }
+  body.os-ios .os-box-ios, body.os-android .os-box-android {
+    border-color: #db2777; background: #fff5fa; box-shadow: 0 8px 20px rgba(219,39,119,.16); }
+  body.os-ios .os-box-ios .os-badge, body.os-android .os-box-android .os-badge { display: inline-block; }
+  body.os-ios .os-box-android, body.os-android .os-box-ios { opacity: .62; }
+  .guide .common-head { margin: 16px 0 6px; font-size: 15px; color: #92400e; }
+  .copy-btn { display: block; width: 100%; min-height: 50px; margin-top: 14px; cursor: pointer;
+    background: #fff; color: #db2777; border: 2px solid #db2777; border-radius: 999px;
+    font-size: 15px; font-weight: 900; font-family: inherit; padding: 12px 16px; }
+  .copy-btn:active { transform: scale(.98); }
+  .copy-status { margin-top: 8px !important; font-size: 13px !important; text-align: center; min-height: 1.4em; }
+  .copy-fallback { display: none; margin-top: 8px; }
+  .copy-fallback.show { display: block; }
+  .copy-fallback input { width: 100%; padding: 11px 12px; border: 1.5px solid #f59e0b; border-radius: 10px;
+    font-size: 13px; font-family: inherit; color: #5c4659; background: #fff; }
+  .beta-perk { margin-top: 10px !important; background: #fff5fa; border: 1.5px dashed #f472b6;
+    border-radius: 12px; padding: 10px 12px; }
   .inapp-banner { display: none; background: #dc2626; color: #fff; border-radius: 14px;
     padding: 12px 14px; margin-top: 16px; font-size: 14px; font-weight: 800; line-height: 1.8; }
   body.inapp .inapp-banner { display: block; }
@@ -208,9 +230,23 @@
     <section class="card guide" aria-label="開き方ガイド">
       <h3>⚠ まず開き方を確認してください</h3>
       <p class="warn">このアプリのデータは「開いたブラウザの中」に保存されます。LINEやXのアプリ内ブラウザで登録すると、後でSafari／Chromeやホーム画面から開いたときに保存場所が分かれて、<b>データが消えたように見えてしまいます</b>。登録を始める前に、必ずふだん使うブラウザで開き直してください。</p>
+      <p>お使いの端末に合った方だけ読んでください（両方やる必要はありません）。</p>
+      <div class="os-box os-box-ios">
+        <h4>📱 iPhoneの方<span class="os-badge">あなたの端末はこちら</span></h4>
+        <p>画面の「…」や共有ボタンから「Safariで開く」を選んでください。見つからない場合は、下のボタンで招待券URLをコピーして、Safariに貼り付けて開いてください。</p>
+      </div>
+      <div class="os-box os-box-android">
+        <h4>📱 Androidの方<span class="os-badge">あなたの端末はこちら</span></h4>
+        <p>画面の「…」メニューから「Chromeで開く」／「ブラウザで開く」を選んでください。見つからない場合は、下のボタンで招待券URLをコピーして、Chromeに貼り付けて開いてください。</p>
+      </div>
+      <button type="button" class="copy-btn" id="copyInviteUrl">招待券URLをコピー</button>
+      <p class="copy-status" id="copyStatus" role="status" aria-live="polite"></p>
+      <div class="copy-fallback" id="copyFallback">
+        <p>コピーできませんでした。下のURLを長押し（または選択してコピー）して、Safari／Chromeに貼り付けてください。</p>
+        <input type="text" id="copyFallbackUrl" readonly value="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/invite.html" aria-label="招待券URL" />
+      </div>
+      <h4 class="common-head">共通手順（開き直したあと）</h4>
       <ol>
-        <li><b>iPhoneの方：</b>画面の「…」や共有ボタンから「Safariで開く」を選ぶ。見つからない場合は、このページのURLをコピーしてSafariに貼り付けて開く。</li>
-        <li><b>Androidの方：</b>画面の「…」メニューから「Chromeで開く」／「ブラウザで開く」を選ぶ。見つからない場合はURLをコピーしてChromeに貼り付けて開く。</li>
         <li>開き直したら、この招待券を開封して「招待を受けてアプリを開く」をタップ。</li>
         <li><b>ホーム画面への追加は、アプリを開いた画面で</b>行ってください（iPhone：Safariの共有ボタン→「ホーム画面に追加」／Android：Chromeの「…」→「ホーム画面に追加」）。この招待券ページ自体を追加しないでください。</li>
       </ol>
@@ -236,8 +272,9 @@
         <li>チェキ・写真・動画の保存（自動切り取り・色補正あり）</li>
         <li>日／月／年ごとの枚数集計</li>
         <li>ライブやオフ会の予定・チケット・やること管理</li>
-        <li>フレームやチェキポーズが当たるガチャ、おみくじ</li>
+        <li>フレームやチェキポーズが当たるガチャ、おみくじ（フレームガチャはLv.5から、おみくじはLv.10（チェキ20枚）から解放）</li>
       </ul>
+      <p class="beta-perk">🎁 <b>ベータ版特典：</b>ベータ期間中は、ガチャもおみくじも広告なしで無料で回せます。</p>
     </section>
 
     <section class="card" aria-label="アプリ画面イメージ">
@@ -278,8 +315,15 @@
   // LINE / X / Facebook などのアプリ内ブラウザ検知（データ保存場所が分かれる事故防止）
   try {
     var ua = navigator.userAgent || "";
-    if (/Line\/|Twitter|FBAN|FBAV|Instagram|MicroMessenger/i.test(ua)) {
+    if (/Line\/|Twitter|FBAN|FBAV|Instagram|MicroMessenger|TikTok|musical_ly|BytedanceWebview|Discord|Slack\/|GSA\//i.test(ua)) {
       document.body.classList.add("inapp");
+    }
+    // 開き方ガイドのOS別分岐（該当する手順を目立たせる）
+    if (/iPhone|iPad|iPod/i.test(ua) ||
+        (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {
+      document.body.classList.add("os-ios");
+    } else if (/Android/i.test(ua)) {
+      document.body.classList.add("os-android");
     }
   } catch (e) {}
   var env = document.getElementById("envelope");
@@ -350,6 +394,34 @@
   env.addEventListener("keydown", function (e) {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
   });
+
+  // 招待券URLコピー（失敗時はURLを表示して手動コピー案内）
+  var INVITE_URL = "https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/invite.html";
+  var copyBtn = document.getElementById("copyInviteUrl");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", function () {
+      var status = document.getElementById("copyStatus");
+      var fallback = document.getElementById("copyFallback");
+      function showFallback() {
+        if (status) status.textContent = "";
+        if (fallback) {
+          fallback.classList.add("show");
+          var input = document.getElementById("copyFallbackUrl");
+          if (input) { input.focus(); input.select(); }
+        }
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(INVITE_URL).then(function () {
+          if (fallback) fallback.classList.remove("show");
+          if (status) status.textContent = "コピーしました！Safari／Chromeに貼り付けて開いてください。";
+          copyBtn.textContent = "コピーしました ✓";
+          setTimeout(function () { copyBtn.textContent = "招待券URLをコピー"; }, 2500);
+        }, showFallback);
+      } else {
+        showFallback();
+      }
+    });
+  }
 })();
 </script>
 </body>

@@ -1,0 +1,546 @@
+/* アプリ側UX改善のオーバーレイ。
+   本体（assets/app.js）は編集せず、DOM操作とCSS注入だけで以下を行う。
+   - ホーム画面追加バナー（初回のみ・ホーム画面起動時は出さない）
+   - バックアップ欄の整理（見出し変更／おすすめ表示／その他の方法の折りたたみ）
+   - 設定最下部にチェックリスト再表示・バージョン・不具合報告の導線
+   - チェキ登録フォームの詳細項目の折りたたみ
+   - コントラスト・最小文字サイズ・タップ領域の底上げ
+   - 入力途中モーダルの×確認／エラートーストの保持表示
+   - 「記念日の通知」文言を実態（アプリ内表示）に合わせる
+   Reactが管理するノードは移動しない（隠す・付け足すだけ）ことで、
+   再描画や画面遷移で壊れないようにしている。
+   MutationObserver は差分チェック付きで、同じ状態では何も書かない。 */
+(function () {
+  "use strict";
+
+  var VERSION = "2026.12.22";
+  var LS_BANNER_DISMISSED = "oshi-homescreen-banner-dismissed";
+  var LS_CHECKLIST_DISMISSED = "oshi-checklist-dismissed";
+  var LS_CHECKLIST_RESHOW = "oshi-checklist-reshow";
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function lsRemove(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function el(tag, css, text) {
+    var n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function currentTab() {
+    var cur = document.querySelector(
+      'nav[aria-label="メインメニュー"] button[aria-current="page"]');
+    return cur ? cur.getAttribute("aria-label") : null;
+  }
+  function goTab(label) {
+    var btn = document.querySelector(
+      'nav[aria-label="メインメニュー"] button[aria-label="' + label + '"]');
+    if (btn) btn.click();
+  }
+
+  /* ---------- 6. コントラスト・文字サイズ・タップ領域 ---------- */
+  function injectCss() {
+    if (document.getElementById("ux-fixes-css")) return;
+    var style = document.createElement("style");
+    style.id = "ux-fixes-css";
+    style.textContent = [
+      // 補助文字色を濃く（--dim: #9a7b8f→#7d5a70 で白地比 約3.6→5.7、
+      // --accent-deep: #e0336f→#c2185b で約4.2→5.7）。
+      ":root{--dim:#7d5a70;--accent-deep:#c2185b}",
+      // 8〜11px の文字を 12px 以上に。
+      ".text-\\[8px\\],.text-\\[9px\\],.text-\\[10px\\],.text-\\[11px\\]" +
+        "{font-size:12px!important;line-height:1.45}",
+      // 主要ボタンのタップ領域 44px 以上（スイッチは形が崩れるので除く）。
+      'main button:not([role="switch"]),[role="dialog"] button:not([role="switch"])' +
+        "{min-height:44px}",
+      'button[aria-label="閉じる"]{min-width:44px;min-height:44px}',
+      'nav[aria-label="メインメニュー"] button{min-height:52px}',
+      "main summary{min-height:44px;display:flex;align-items:center;cursor:pointer}",
+      'main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),' +
+        "main select,main textarea{min-height:44px}",
+      "button:focus-visible,a:focus-visible,input:focus-visible," +
+        "select:focus-visible,textarea:focus-visible,summary:focus-visible" +
+        "{outline:3px solid var(--accent-deep);outline-offset:2px}"
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  /* ---------- 2. ホーム画面追加バナー ---------- */
+  var installPromptEvent = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    installPromptEvent = e;
+    schedule();
+  });
+
+  function isStandalone() {
+    try {
+      return (window.matchMedia &&
+        window.matchMedia("(display-mode: standalone)").matches) ||
+        window.navigator.standalone === true;
+    } catch (e) { return false; }
+  }
+  function platform() {
+    var ua = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/.test(ua) ||
+        (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
+    if (/Android/.test(ua)) return "android";
+    return null;
+  }
+
+  function renderBanner() {
+    var existing = document.getElementById("ux-homescreen-banner");
+    var main = document.querySelector("main");
+    var show = !!main && currentTab() === "ホーム" &&
+      !isStandalone() && !!platform() &&
+      lsGet(LS_BANNER_DISMISSED) !== "1";
+    if (!show) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing && main.contains(existing)) {
+      // チェックリストの下に置く（順序が合っていれば何もしない）。
+      var card = document.getElementById("oshi-checklist");
+      if (card && card.parentNode === main &&
+          (existing.compareDocumentPosition(card) &
+            Node.DOCUMENT_POSITION_FOLLOWING)) {
+        main.insertBefore(existing, card.nextSibling);
+      }
+      return;
+    }
+    if (existing) existing.remove();
+
+    var banner = el("section",
+      "margin-top:16px;border-radius:24px;background:var(--surface);padding:16px;" +
+      "box-shadow:0 1px 3px rgba(58,36,56,.08);border:2px solid var(--border)");
+    banner.id = "ux-homescreen-banner";
+    banner.setAttribute("aria-label", "ホーム画面への追加の案内");
+    var head = el("div",
+      "display:flex;align-items:center;justify-content:space-between;gap:8px");
+    head.appendChild(el("h2", "font-size:15px;font-weight:900;margin:0",
+      "ホーム画面に追加すると便利です"));
+    var close = el("button",
+      "border:0;cursor:pointer;background:var(--surface-alt);color:var(--dim);" +
+      "border-radius:999px;padding:5px 12px;font-weight:800;font-size:12px;" +
+      "min-height:44px", "閉じる");
+    close.type = "button";
+    close.setAttribute("aria-label", "ホーム画面追加の案内を閉じる");
+    close.addEventListener("click", function () {
+      lsSet(LS_BANNER_DISMISSED, "1");
+      banner.remove();
+    });
+    head.appendChild(close);
+    banner.appendChild(head);
+    var steps = platform() === "ios"
+      ? "Safariの共有ボタン（□に↑のマーク）をタップして、「ホーム画面に追加」を選ぶと、アプリのように開けます。データも消えにくくなります。"
+      : "Chromeのメニュー（右上の「︙」）から「ホーム画面に追加」を選ぶと、アプリのように開けます。データも消えにくくなります。";
+    banner.appendChild(el("p",
+      "margin:8px 0 0;font-size:13px;font-weight:700;line-height:1.7;color:var(--dim)",
+      steps));
+    if (installPromptEvent) {
+      var add = el("button",
+        "margin-top:10px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+        "background:var(--accent);color:#fff;padding:10px;font-weight:800;" +
+        "font-size:14px;min-height:44px", "ホーム画面に追加する");
+      add.type = "button";
+      add.addEventListener("click", function () {
+        var ev = installPromptEvent;
+        installPromptEvent = null;
+        if (!ev) return;
+        ev.prompt();
+        if (ev.userChoice) {
+          ev.userChoice.then(function (choice) {
+            if (choice && choice.outcome === "accepted") {
+              lsSet(LS_BANNER_DISMISSED, "1");
+              banner.remove();
+            }
+          }).catch(function () {});
+        }
+      });
+      banner.appendChild(add);
+    }
+    var checklist = document.getElementById("oshi-checklist");
+    if (checklist && checklist.parentNode === main) {
+      main.insertBefore(banner, checklist.nextSibling);
+    } else {
+      main.insertBefore(banner, main.firstChild);
+    }
+  }
+
+  /* ---------- 3. バックアップ欄の整理 ---------- */
+  function renderBackup() {
+    var section = document.querySelector(
+      'section[aria-label="チェキのバックアップ"],' +
+      'section[aria-label="データのバックアップ"]');
+    if (!section) return;
+    if (section.getAttribute("aria-label") !== "データのバックアップ") {
+      section.setAttribute("aria-label", "データのバックアップ");
+    }
+    var h2 = section.querySelector("h2");
+    if (h2 && h2.textContent !== "データのバックアップ") {
+      h2.textContent = "データのバックアップ";
+    }
+    var share = section.querySelector(
+      'button[aria-label="バックアップを共有してクラウドや端末に保存する"]');
+    var download = section.querySelector(
+      'button[aria-label="バックアップファイルをダウンロードする"]');
+    var restore = section.querySelector(
+      'button[aria-label="バックアップファイルから復元する"]');
+    if (!share || !download || !restore) return;
+
+    // 推奨ボタンに「おすすめ」表示を付ける。
+    if (!share.querySelector("[data-ux-badge]")) {
+      var badge = el("span",
+        "flex:none;background:#fff;color:var(--accent-deep);border-radius:999px;" +
+        "padding:1px 8px;font-size:12px;font-weight:900", "おすすめ");
+      badge.setAttribute("data-ux-badge", "1");
+      share.appendChild(badge);
+    }
+    var wrap = share.parentNode;
+    if (!wrap) return;
+
+    var open = section.dataset.uxBackupOpen === "1";
+    var toggle = wrap.querySelector("[data-ux-backup-toggle]");
+    if (!toggle) {
+      toggle = el("button",
+        "border:0;cursor:pointer;background:transparent;color:var(--accent-deep);" +
+        "font-weight:800;font-size:13px;padding:6px;min-height:44px;width:100%");
+      toggle.type = "button";
+      toggle.setAttribute("data-ux-backup-toggle", "1");
+      toggle.addEventListener("click", function () {
+        section.dataset.uxBackupOpen =
+          section.dataset.uxBackupOpen === "1" ? "" : "1";
+        schedule();
+      });
+      wrap.insertBefore(toggle, download);
+    }
+    var label = open
+      ? "その他の方法を隠す"
+      : "その他の方法（ファイルに保存・ファイルから復元）";
+    if (toggle.textContent !== label) toggle.textContent = label;
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    // ボタン自体は移動せず、表示・非表示だけ切り替える
+    // （React管理ノードを動かすと画面遷移時の後始末で壊れるおそれがあるため）。
+    var display = open ? "" : "none";
+    if (download.style.display !== display) download.style.display = display;
+    if (restore.style.display !== display) restore.style.display = display;
+  }
+
+  /* ---------- 1(後半)・4. 設定最下部の追加欄 ---------- */
+  function renderSettingsExtra() {
+    if (currentTab() !== "設定") return;
+    var main = document.querySelector("main");
+    if (!main) return;
+    var h1 = null;
+    var h1s = main.querySelectorAll("h1");
+    for (var i = 0; i < h1s.length; i++) {
+      if (h1s[i].textContent.trim() === "設定") { h1 = h1s[i]; break; }
+    }
+    if (!h1 || !h1.parentNode) return;
+    var container = h1.parentNode;
+
+    var existing = document.getElementById("ux-settings-extra");
+    if (existing) {
+      if (existing.parentNode === container &&
+          container.lastElementChild !== existing) {
+        container.appendChild(existing);
+      }
+      return;
+    }
+
+    var section = el("section",
+      "margin-top:16px;border-radius:24px;background:var(--surface);padding:16px;" +
+      "box-shadow:0 1px 3px rgba(58,36,56,.08)");
+    section.id = "ux-settings-extra";
+    section.setAttribute("aria-label", "その他");
+    section.appendChild(el("h2",
+      "font-size:16px;font-weight:900;margin:0", "その他"));
+
+    var reshow = el("button",
+      "margin-top:12px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--surface-alt);color:var(--accent-deep);padding:10px;" +
+      "font-weight:800;font-size:14px;min-height:44px",
+      "はじめのチェックリストを再表示");
+    reshow.type = "button";
+    reshow.addEventListener("click", function () {
+      lsRemove(LS_CHECKLIST_DISMISSED);
+      lsSet(LS_CHECKLIST_RESHOW, "1");
+      goTab("ホーム");
+    });
+    section.appendChild(reshow);
+
+    var report = el("button",
+      "margin-top:8px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--surface-alt);color:var(--accent-deep);padding:10px;" +
+      "font-weight:800;font-size:14px;min-height:44px",
+      "不具合を報告する");
+    report.type = "button";
+    report.setAttribute("aria-expanded", "false");
+    var guide = el("p",
+      "display:none;margin:10px 0 0;font-size:13px;font-weight:700;" +
+      "line-height:1.7;color:var(--dim)",
+      "不具合を見つけたら、招待してくれた方へ、画面のスクリーンショットと" +
+      "バージョン（" + VERSION + " ベータ）を添えて送ってください。" +
+      "どんな操作をしたときに起きたかも書くと、直しやすくなります。");
+    report.addEventListener("click", function () {
+      var open = guide.style.display !== "none";
+      guide.style.display = open ? "none" : "block";
+      report.setAttribute("aria-expanded", open ? "false" : "true");
+    });
+    section.appendChild(report);
+    section.appendChild(guide);
+
+    section.appendChild(el("p",
+      "margin:14px 0 0;font-size:12px;font-weight:700;color:var(--dim);" +
+      "text-align:center",
+      "バージョン " + VERSION + "（ベータ版）"));
+    container.appendChild(section);
+  }
+
+  /* ---------- 5. チェキ登録フォームの詳細折りたたみ ---------- */
+  var ADVANCED_MARKERS = [
+    "自動トリミング", "色をキレイにする", "の予定から選ぶ",
+    "イベント名（任意）", "会場（任意）", "メモ（任意）"
+  ];
+  function isAdvancedBlock(block) {
+    var text = block.textContent || "";
+    for (var i = 0; i < ADVANCED_MARKERS.length; i++) {
+      if (text.indexOf(ADVANCED_MARKERS[i]) !== -1) return true;
+    }
+    return false;
+  }
+  function chekiFormNeedsOpen(container) {
+    // 既に入力・変更されている項目があるときは最初から開いておく
+    // （入れた内容が隠れて見えない、を防ぐ）。
+    var inputs = container.querySelectorAll("input, textarea");
+    for (var i = 0; i < inputs.length; i++) {
+      var t = inputs[i].type;
+      if (t === "file" || t === "date" || t === "checkbox") continue;
+      if (inputs[i].value) return true;
+    }
+    var switches = container.querySelectorAll('[role="switch"]');
+    for (var j = 0; j < switches.length; j++) {
+      if (switches[j].getAttribute("aria-checked") === "false") return true;
+    }
+    var styles = container.querySelectorAll(
+      'button[aria-label^="補正スタイルを"]');
+    for (var k = 0; k < styles.length; k++) {
+      var label = styles[k].getAttribute("aria-label") || "";
+      if (label.indexOf("ナチュラル") === -1 &&
+          (styles[k].className || "").indexOf("bg-[var(--accent)]") !== -1) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function renderChekiFold() {
+    var headings = document.querySelectorAll("h2");
+    var sheet = null;
+    for (var i = 0; i < headings.length; i++) {
+      if (headings[i].textContent.trim() === "チェキ・写真・動画を登録") {
+        sheet = headings[i].parentNode && headings[i].parentNode.parentNode;
+        break;
+      }
+    }
+    if (!sheet) return;
+    var container = null;
+    for (var c = 0; c < sheet.children.length; c++) {
+      if ((sheet.children[c].className || "").indexOf("space-y-4") !== -1) {
+        container = sheet.children[c];
+        break;
+      }
+    }
+    if (!container) return;
+
+    if (!container.dataset.uxFold) {
+      container.dataset.uxFold = chekiFormNeedsOpen(container) ? "open" : "closed";
+    }
+    var open = container.dataset.uxFold === "open";
+
+    var blocks = [];
+    var firstAdvanced = null;
+    for (var b = 0; b < container.children.length; b++) {
+      var block = container.children[b];
+      if (block.hasAttribute("data-ux-fold-toggle")) continue;
+      if (isAdvancedBlock(block)) {
+        blocks.push(block);
+        if (!firstAdvanced) firstAdvanced = block;
+      }
+    }
+    if (!blocks.length) return;
+
+    var toggle = container.querySelector("[data-ux-fold-toggle]");
+    if (!toggle) {
+      toggle = el("button",
+        "width:100%;border:2px solid var(--border);cursor:pointer;" +
+        "background:var(--surface);color:var(--accent-deep);border-radius:16px;" +
+        "padding:10px;font-weight:800;font-size:13px;min-height:44px");
+      toggle.type = "button";
+      toggle.setAttribute("data-ux-fold-toggle", "1");
+      toggle.addEventListener("click", function () {
+        container.dataset.uxFold =
+          container.dataset.uxFold === "open" ? "closed" : "open";
+        schedule();
+      });
+      container.insertBefore(toggle, firstAdvanced);
+    }
+    var label = open
+      ? "詳細設定を隠す"
+      : "詳細設定を表示する（自動トリミング・色補正・イベント名など）";
+    if (toggle.textContent !== label) toggle.textContent = label;
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    var display = open ? "" : "none";
+    blocks.forEach(function (block) {
+      if (block.style.display !== display) block.style.display = display;
+    });
+  }
+
+  /* ---------- 10. 記念日の通知 → アプリ内表示の文言 ---------- */
+  var TEXT_REPLACEMENTS = {
+    "記念日の通知": "記念日のお知らせ表示",
+    "通知タイミング": "お知らせタイミング",
+    "通知時間": "表示する時間"
+  };
+  var NOTE_OLD = "設定した通知時間以降にホームへ「記念日のお知らせ」として表示されます";
+  var NOTE_NEW = "プッシュ通知はされません。アプリを開いたときに、設定した時間以降であればホームに「記念日のお知らせ」として表示されます";
+  function renderAnniversaryText() {
+    // 推し編集フォーム内だけにある文言なので、無ければすぐ終わる。
+    if (!document.querySelector('button[aria-label="記念日の通知"],' +
+        'button[aria-label="記念日のお知らせ表示"],' +
+        '#notify-timing, #notify-time')) return;
+    var walker = document.createTreeWalker(
+      document.body, NodeFilter.SHOW_TEXT, null);
+    var node;
+    while ((node = walker.nextNode())) {
+      var text = node.nodeValue;
+      if (!text) continue;
+      var trimmed = text.trim();
+      if (Object.prototype.hasOwnProperty.call(TEXT_REPLACEMENTS, trimmed)) {
+        node.nodeValue = text.replace(trimmed, TEXT_REPLACEMENTS[trimmed]);
+      } else if (text.indexOf(NOTE_OLD) !== -1) {
+        node.nodeValue = text.replace(NOTE_OLD, NOTE_NEW);
+      }
+    }
+    var ariaMap = {
+      "記念日の通知": "記念日のお知らせ表示",
+      "通知タイミング": "お知らせタイミング",
+      "通知時間": "表示する時間"
+    };
+    Object.keys(ariaMap).forEach(function (from) {
+      var nodes = document.querySelectorAll('[aria-label="' + from + '"]');
+      for (var i = 0; i < nodes.length; i++) {
+        nodes[i].setAttribute("aria-label", ariaMap[from]);
+      }
+    });
+  }
+
+  /* ---------- 7. エラートーストの保持 ---------- */
+  var ERROR_RE = /失敗|エラー|できませんでした|中止しました|大きすぎます|ではありません/;
+  var keptToastText = null;
+  function renderKeptToast() {
+    var toasts = document.querySelectorAll('div[role="status"]');
+    for (var i = 0; i < toasts.length; i++) {
+      var t = toasts[i];
+      if (t.id === "ux-kept-toast") continue;
+      if ((t.className || "").indexOf("fixed") === -1) continue;
+      var text = (t.textContent || "").trim();
+      if (!text || !ERROR_RE.test(text)) continue;
+      if (text === keptToastText &&
+          document.getElementById("ux-kept-toast")) continue;
+      keptToastText = text;
+      var old = document.getElementById("ux-kept-toast");
+      if (old) old.remove();
+      var box = el("div",
+        "position:fixed;left:16px;right:16px;bottom:112px;z-index:65;" +
+        "margin:0 auto;max-width:560px;background:var(--text);color:var(--bg);" +
+        "border-radius:20px;padding:12px 14px;display:flex;gap:10px;" +
+        "align-items:flex-start;box-shadow:0 8px 24px rgba(58,36,56,.3)");
+      box.id = "ux-kept-toast";
+      box.setAttribute("role", "alert");
+      box.appendChild(el("p",
+        "flex:1;margin:0;font-size:13px;font-weight:700;line-height:1.6", text));
+      var close = el("button",
+        "flex:none;border:0;cursor:pointer;background:rgba(255,255,255,.18);" +
+        "color:var(--bg);border-radius:999px;padding:6px 12px;font-weight:800;" +
+        "font-size:12px;min-height:44px", "閉じる");
+      close.type = "button";
+      close.setAttribute("aria-label", "エラーのお知らせを閉じる");
+      close.addEventListener("click", function () {
+        keptToastText = null;
+        box.remove();
+      });
+      box.appendChild(close);
+      document.body.appendChild(box);
+    }
+  }
+
+  /* ---------- 7. 入力途中モーダルの×確認 ---------- */
+  var dirtyOverlays = typeof WeakSet !== "undefined" ? new WeakSet() : null;
+  function overlayOf(node) {
+    var n = node;
+    while (n && n !== document.body) {
+      if (n.classList && n.classList.contains("fixed") &&
+          n.classList.contains("inset-0")) return n;
+      n = n.parentNode;
+    }
+    return null;
+  }
+  function markDirty(target) {
+    if (!dirtyOverlays || !target || !target.closest) return;
+    if (target.closest("[data-ux-fold-toggle],[data-ux-backup-toggle]")) return;
+    var overlay = overlayOf(target);
+    if (overlay) dirtyOverlays.add(overlay);
+  }
+  document.addEventListener("input", function (e) { markDirty(e.target); }, true);
+  document.addEventListener("change", function (e) { markDirty(e.target); }, true);
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var btn = t.closest("button");
+    if (!btn) return;
+    // スイッチ・選択ボタンの切り替えも「入力の変更」として数える。
+    if (btn.getAttribute("role") === "switch" ||
+        btn.hasAttribute("aria-pressed")) {
+      markDirty(btn);
+      return;
+    }
+    if (btn.getAttribute("aria-label") !== "閉じる") return;
+    var overlay = overlayOf(btn);
+    if (!overlay || !dirtyOverlays || !dirtyOverlays.has(overlay)) return;
+    var ok = window.confirm(
+      "入力途中の内容があります。閉じると、入力した内容は保存されません。" +
+      "閉じてもいいですか？");
+    if (!ok) {
+      e.preventDefault();
+      e.stopPropagation();
+    } else {
+      dirtyOverlays.delete(overlay);
+    }
+  }, true);
+
+  /* ---------- 全体スキャン（差分チェック付き） ---------- */
+  var timer = null;
+  function scan() {
+    timer = null;
+    try { injectCss(); } catch (e) {}
+    try { renderBanner(); } catch (e) {}
+    try { renderBackup(); } catch (e) {}
+    try { renderSettingsExtra(); } catch (e) {}
+    try { renderChekiFold(); } catch (e) {}
+    try { renderAnniversaryText(); } catch (e) {}
+    try { renderKeptToast(); } catch (e) {}
+  }
+  function schedule() {
+    if (timer) return;
+    timer = setTimeout(scan, 150);
+  }
+  var observer = new MutationObserver(schedule);
+  observer.observe(document.documentElement,
+    { childList: true, subtree: true });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", scan);
+  } else {
+    scan();
+  }
+})();

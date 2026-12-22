@@ -5,25 +5,45 @@
   "use strict";
   var LS_DISMISSED = "oshi-checklist-dismissed";
   var LS_BACKUP = "oshi-backup-saved-at";
+  // 設定画面の「はじめのチェックリストを再表示」から戻ってきたとき用。
+  // 全部完了済みでも一度だけ表示し、閉じたら消す。
+  var LS_RESHOW = "oshi-checklist-reshow";
   var card = null;
   var rendering = false;
+  var lastSig = null;
 
   function dismissed() {
     try { return localStorage.getItem(LS_DISMISSED) === "1"; } catch (e) { return true; }
   }
+  function reshow() {
+    try { return localStorage.getItem(LS_RESHOW) === "1"; } catch (e) { return false; }
+  }
+  // チェックリストの項目から該当タブへ移動する（ナビの aria-label で引く）。
+  function goTab(label) {
+    var btn = document.querySelector(
+      'nav[aria-label="メインメニュー"] button[aria-label="' + label + '"]');
+    if (btn) btn.click();
+  }
   function backupSaved() {
-    try { return !!localStorage.getItem(LS_BACKUP); } catch (e) { return false; }
+    try {
+      // アプリ本体が保存成功時に書く記録（共有キャンセル時は書かれない）と、
+      // 旧版チェックリストが書いた記録の両方を見る。
+      return !!localStorage.getItem(LS_BACKUP) ||
+        !!localStorage.getItem("oshi-cheki-backup-meta");
+    } catch (e) { return false; }
   }
 
-  // バックアップ保存ボタンを押したら記録する（共有／ダウンロード両対応）
+  // バックアップ保存ボタンを押したら、少し待って進捗を読み直す。
+  // 保存できたかどうかはアプリ本体の記録で判定するので、
+  // 共有シートをキャンセルした場合は完了扱いにならない。
   document.addEventListener("click", function (e) {
     var t = e.target;
     var btn = t && t.closest ? t.closest("button") : null;
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
     var label = (btn.textContent || "") + " " + (btn.getAttribute("aria-label") || "");
     if (/バックアップを共有して|バックアップファイルをダウンロード/.test(label)) {
-      try { localStorage.setItem(LS_BACKUP, new Date().toISOString()); } catch (err) {}
-      setTimeout(render, 600);
+      setTimeout(render, 800);
+      setTimeout(render, 2500);
     }
   }, true);
 
@@ -59,11 +79,12 @@
 
   function render() {
     if (rendering) return;
-    if (dismissed()) { if (card) { card.remove(); card = null; } return; }
+    if (dismissed()) { if (card) { card.remove(); card = null; } lastSig = null; return; }
     var main = document.querySelector("main");
     if (!main || !onHome()) {
       if (card && !document.contains(card)) card = null;
       if (card) { card.remove(); card = null; }
+      lastSig = null;
       return;
     }
     rendering = true;
@@ -71,15 +92,26 @@
       rendering = false;
       if (dismissed() || !document.contains(main) || !onHome()) return;
       var steps = [
-        { label: "推しを登録する", done: !!(store && (store.oshi || []).length) },
-        { label: "チェキを登録する", done: !!(store && (store.media || []).some(function (m) { return m.kind === "cheki"; })) },
-        { label: "予定を登録する", done: !!(store && (store.plans || []).length) },
-        { label: "設定からバックアップを保存する", done: backupSaved() }
+        { label: "推しを登録する", tab: "推し", done: !!(store && (store.oshi || []).length) },
+        { label: "チェキを登録する", tab: "チェキ", done: !!(store && (store.media || []).some(function (m) { return m.kind === "cheki"; })) },
+        { label: "予定を登録する", tab: "予定", done: !!(store && (store.plans || []).length) },
+        { label: "設定からバックアップを保存する", tab: "設定", done: backupSaved() }
       ];
       var doneCount = steps.filter(function (s) { return s.done; }).length;
-      if (doneCount === steps.length) {
+      // 進捗が変わっていなければ描き直さない。描き直すたびに
+      // MutationObserver が反応して無限に再描画し続け、
+      // 「閉じる」ボタンのフォーカスも消えてしまうため。
+      var sig = steps.map(function (s) { return s.done ? "1" : "0"; }).join("") +
+        (reshow() ? "r" : "");
+      if (sig === lastSig && card && document.contains(card) &&
+          main.firstChild === card) {
+        return;
+      }
+      lastSig = sig;
+      if (doneCount === steps.length && !reshow()) {
         try { localStorage.setItem(LS_DISMISSED, "1"); } catch (e) {}
         if (card) { card.remove(); card = null; }
+        lastSig = null;
         return;
       }
       if (!card || !document.contains(card)) {
@@ -99,21 +131,38 @@
       close.type = "button";
       close.setAttribute("aria-label", "チェックリストを閉じる");
       close.addEventListener("click", function () {
-        try { localStorage.setItem(LS_DISMISSED, "1"); } catch (e) {}
+        try {
+          localStorage.setItem(LS_DISMISSED, "1");
+          localStorage.removeItem(LS_RESHOW);
+        } catch (e) {}
         if (card) { card.remove(); card = null; }
+        lastSig = null;
       });
       head.appendChild(close);
       card.appendChild(head);
       var list = el("ul", "list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px");
       steps.forEach(function (s) {
-        var li = el("li",
-          "display:flex;align-items:center;gap:9px;font-size:14px;font-weight:800;" +
-          (s.done ? "color:var(--dim);text-decoration:line-through" : "color:var(--text)"));
-        li.appendChild(el("span",
+        var li = el("li", "list-style:none");
+        // 項目全体をボタンにして、タップで該当タブへ移動できるようにする。
+        var item = el("button",
+          "display:flex;align-items:center;gap:9px;width:100%;min-height:44px;" +
+          "border:0;cursor:pointer;background:transparent;text-align:left;" +
+          "padding:4px 2px;font-size:14px;font-weight:800;" +
+          (s.done ? "color:var(--dim)" : "color:var(--text)"));
+        item.type = "button";
+        item.setAttribute("aria-label",
+          s.label + (s.done ? "（完了済み）" : "") + "：" + s.tab + "画面へ移動");
+        item.appendChild(el("span",
           "flex:none;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;" +
           "justify-content:center;font-size:13px;color:#fff;background:" +
           (s.done ? "var(--accent)" : "var(--border)"), s.done ? "✓" : ""));
-        li.appendChild(document.createTextNode(s.label));
+        var text = el("span",
+          "flex:1" + (s.done ? ";text-decoration:line-through" : ""), s.label);
+        item.appendChild(text);
+        item.appendChild(el("span",
+          "flex:none;font-size:16px;font-weight:900;color:var(--dim)", "›"));
+        item.addEventListener("click", function () { goTab(s.tab); });
+        li.appendChild(item);
         list.appendChild(li);
       });
       card.appendChild(list);
