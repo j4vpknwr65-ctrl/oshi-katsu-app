@@ -1,0 +1,893 @@
+/* 追加機能オーバーレイ（本体 assets/app.js は原則編集しない）。
+   - シェア画像生成（推して○日／今月のチェキ枚数／ガチャ結果／おみくじ結果）
+     Canvasで端末内完結。画像にはアプリ名・「製作者：灑音」・招待券URLを入れる。
+     入るのは推しの名前・日数・枚数・結果など、ユーザーが選んだものだけ。
+   - チケット当落・入金期限・申込締切の管理（予定タブ＋ホームの近い期限）
+     データは localStorage "oshi-ticket-deadlines-v1" に保存し、
+     バックアップv3にも含める（本体側の書き出し／復元に小さな継ぎ足しあり）。
+   - バックアップ自動リマインド（ホーム、閉じたら7日間出さない）と
+     設定画面の復元ガイド。
+   Reactが管理するノードは移動しない（隠す・付け足すだけ）。
+   MutationObserver は差分チェック付きで、同じ状態では何も書かない
+   （入力中のフォームを描き直して消さないため）。 */
+(function () {
+  "use strict";
+
+  var INVITE_URL = "https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/invite.html";
+  var LS_DEADLINES = "oshi-ticket-deadlines-v1";
+  var LS_BACKUP_META = "oshi-cheki-backup-meta";
+  var LS_SNOOZE = "oshi-backup-reminder-snooze-until";
+  var DEADLINE_TYPES = [
+    { id: "apply", label: "申込締切", color: "#2b9fd8" },
+    { id: "result", label: "当落発表", color: "#8b7cf6" },
+    { id: "payment", label: "入金期限", color: "#d92b4f" }
+  ];
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function el(tag, css, text) {
+    var n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function currentTab() {
+    var cur = document.querySelector(
+      'nav[aria-label="メインメニュー"] button[aria-current="page"]');
+    return cur ? cur.getAttribute("aria-label") : null;
+  }
+  function goTab(label) {
+    var btn = document.querySelector(
+      'nav[aria-label="メインメニュー"] button[aria-label="' + label + '"]');
+    if (btn) btn.click();
+  }
+  // 日本時間の今日（YYYY-MM-DD）。本体の Wo() と同じ基準。
+  function todayJst() {
+    return new Date(Date.now() + 32400000).toISOString().slice(0, 10);
+  }
+  function dateDiffDays(from, to) {
+    var a = Date.parse(from + "T00:00:00Z");
+    var b = Date.parse(to + "T00:00:00Z");
+    if (isNaN(a) || isNaN(b)) return null;
+    return Math.round((b - a) / 86400000);
+  }
+  function fmtDate(d) {
+    var p = String(d || "").split("-");
+    if (p.length !== 3) return d || "";
+    var dt = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+    var w = ["日", "月", "火", "水", "木", "金", "土"][dt.getUTCDay()];
+    return (+p[1]) + "/" + (+p[2]) + "（" + w + "）";
+  }
+
+  /* ---------- データ読み込み（IndexedDBを読むだけ） ---------- */
+  function loadStore() {
+    return new Promise(function (resolve) {
+      try {
+        var req = indexedDB.open("oshi-katsu-local", 1);
+        req.onupgradeneeded = function () { req.result.createObjectStore("kv"); };
+        req.onerror = function () { resolve(null); };
+        req.onsuccess = function () {
+          try {
+            var get = req.result.transaction("kv", "readonly")
+              .objectStore("kv").get("store-v1");
+            get.onsuccess = function () { resolve(get.result || null); };
+            get.onerror = function () { resolve(null); };
+          } catch (e) { resolve(null); }
+        };
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  /* ---------- チケット期限データ ---------- */
+  function loadDeadlines() {
+    try {
+      var v = JSON.parse(lsGet(LS_DEADLINES) || "[]");
+      if (!Array.isArray(v)) return [];
+      return v.filter(function (d) {
+        return d && typeof d.title === "string" && d.title &&
+          /^\d{4}-\d{2}-\d{2}$/.test(d.date || "");
+      });
+    } catch (e) { return []; }
+  }
+  function saveDeadlines(list) { lsSet(LS_DEADLINES, JSON.stringify(list)); }
+  function typeOf(id) {
+    for (var i = 0; i < DEADLINE_TYPES.length; i++) {
+      if (DEADLINE_TYPES[i].id === id) return DEADLINE_TYPES[i];
+    }
+    return DEADLINE_TYPES[0];
+  }
+  function sortDeadlines(list) {
+    return list.slice().sort(function (a, b) {
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+      var ka = a.date + "T" + (a.time || "23:59");
+      var kb = b.date + "T" + (b.time || "23:59");
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+  }
+  function daysLeft(d, today) { return dateDiffDays(today || todayJst(), d.date); }
+  function leftLabel(d, today) {
+    var n = daysLeft(d, today);
+    if (n === null) return "";
+    if (d.done) return "完了";
+    if (n < 0) return "期限切れ（" + (-n) + "日前）";
+    if (n === 0) return "今日まで！";
+    if (n === 1) return "明日まで";
+    return "あと" + n + "日";
+  }
+
+  /* ---------- シェア画像（Canvas） ---------- */
+  function wrapText(ctx, text, maxWidth) {
+    var lines = [];
+    var cur = "";
+    String(text || "").split("").forEach(function (ch) {
+      if (ch === "\n") { lines.push(cur); cur = ""; return; }
+      if (ctx.measureText(cur + ch).width > maxWidth && cur) {
+        lines.push(cur); cur = ch;
+      } else { cur += ch; }
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  // spec: {kicker, title, big, sub, color}
+  function drawShareImage(spec) {
+    var W = 1080, H = 1080;
+    var canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext("2d");
+    var color = /^#[0-9a-fA-F]{6}$/.test(spec.color || "") ? spec.color : "#ff4d8d";
+    var grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.6, "#ff4d8d");
+    grad.addColorStop(1, "#8b7cf6");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    // 飾りの丸
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = "#ffffff";
+    [[120, 140, 150], [960, 220, 190], [880, 900, 130], [150, 930, 100],
+     [540, 90, 60]].forEach(function (c) {
+      ctx.beginPath(); ctx.arc(c[0], c[1], c[2], 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    // 中央カード
+    ctx.fillStyle = "rgba(255,255,255,0.96)";
+    roundRect(ctx, 90, 190, W - 180, 620, 48);
+    ctx.fill();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#c2185b";
+    ctx.font = "800 40px sans-serif";
+    ctx.fillText(spec.kicker || "推し活管理アプリ", W / 2, 300);
+    ctx.fillStyle = "#3a2438";
+    ctx.font = "900 58px sans-serif";
+    var titleLines = wrapText(ctx, spec.title || "", W - 300).slice(0, 2);
+    titleLines.forEach(function (line, i) {
+      ctx.fillText(line, W / 2, 385 + i * 72);
+    });
+    var bigY = 385 + titleLines.length * 72 + 130;
+    ctx.fillStyle = color;
+    ctx.font = "900 150px sans-serif";
+    var big = String(spec.big || "");
+    while (ctx.measureText(big).width > W - 260 && big.length > 1) {
+      var size = parseInt(ctx.font, 10) - 10;
+      if (size < 60) break;
+      ctx.font = "900 " + size + "px sans-serif";
+    }
+    ctx.fillText(big, W / 2, bigY);
+    ctx.fillStyle = "#7d5a70";
+    ctx.font = "800 42px sans-serif";
+    wrapText(ctx, spec.sub || "", W - 300).slice(0, 2).forEach(function (line, i) {
+      ctx.fillText(line, W / 2, bigY + 80 + i * 56);
+    });
+    // フッター（アプリ名・製作者・招待券URL）
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 44px sans-serif";
+    ctx.fillText("推し活管理アプリ（ベータ版）", W / 2, 905);
+    ctx.font = "800 38px sans-serif";
+    ctx.fillText("製作者：灑音", W / 2, 960);
+    ctx.font = "700 30px sans-serif";
+    ctx.globalAlpha = 0.92;
+    ctx.fillText(INVITE_URL.replace("https://", ""), W / 2, 1015);
+    ctx.globalAlpha = 1;
+    return canvas;
+  }
+
+  var shareModal = null;
+  function closeShareModal() {
+    if (shareModal) { shareModal.remove(); shareModal = null; }
+  }
+  function openShareModal(spec, filename) {
+    closeShareModal();
+    var canvas = drawShareImage(spec);
+    var dataUrl = canvas.toDataURL("image/png");
+    shareModal = el("div",
+      "position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);" +
+      "display:flex;align-items:center;justify-content:center;padding:20px;" +
+      "box-sizing:border-box");
+    shareModal.setAttribute("role", "dialog");
+    shareModal.setAttribute("aria-modal", "true");
+    shareModal.setAttribute("aria-label", "シェア画像");
+    var box = el("div",
+      "background:var(--surface,#fff);border-radius:24px;padding:16px;" +
+      "width:100%;max-width:380px;max-height:92dvh;overflow-y:auto;" +
+      "box-sizing:border-box;text-align:center");
+    box.appendChild(el("h2", "font-size:16px;font-weight:900;margin:0 0 10px",
+      "シェア画像ができました"));
+    var img = el("img", "width:100%;border-radius:16px;display:block");
+    img.src = dataUrl;
+    img.alt = "シェア画像プレビュー";
+    box.appendChild(img);
+    box.appendChild(el("p",
+      "margin:10px 0 0;font-size:12px;font-weight:700;line-height:1.7;color:var(--dim)",
+      "XやLINEに貼って使えます。保存できないときは画像を長押しして保存してください。"));
+    var shareBtn = el("button",
+      "margin-top:12px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--accent,#ff4d8d);color:#fff;padding:12px;" +
+      "font-weight:800;font-size:15px;min-height:48px", "共有する");
+    shareBtn.type = "button";
+    shareBtn.addEventListener("click", function () {
+      canvas.toBlob(function (blob) {
+        if (!blob) return;
+        var file = new File([blob], filename, { type: "image/png" });
+        if (navigator.canShare && navigator.canShare({ files: [file] }) &&
+            navigator.share) {
+          navigator.share({ files: [file], title: "推し活管理アプリ" })
+            .catch(function () {});
+        } else {
+          downloadImage(dataUrl, filename);
+        }
+      }, "image/png");
+    });
+    box.appendChild(shareBtn);
+    var saveBtn = el("button",
+      "margin-top:8px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--surface-alt,#f7e8f0);color:var(--accent-deep,#c2185b);" +
+      "padding:12px;font-weight:800;font-size:15px;min-height:48px",
+      "画像を保存する");
+    saveBtn.type = "button";
+    saveBtn.addEventListener("click", function () {
+      downloadImage(dataUrl, filename);
+    });
+    box.appendChild(saveBtn);
+    var closeBtn = el("button",
+      "margin-top:8px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:transparent;color:var(--dim);padding:10px;" +
+      "font-weight:800;font-size:14px;min-height:44px", "閉じる");
+    closeBtn.type = "button";
+    closeBtn.addEventListener("click", closeShareModal);
+    box.appendChild(closeBtn);
+    shareModal.appendChild(box);
+    shareModal.addEventListener("click", function (e) {
+      if (e.target === shareModal) closeShareModal();
+    });
+    document.body.appendChild(shareModal);
+  }
+  function downloadImage(dataUrl, filename) {
+    var a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function mainOshi(store) {
+    if (!store || !Array.isArray(store.oshi) || !store.oshi.length) return null;
+    return store.oshi.filter(function (o) { return o.isMain; })[0] || store.oshi[0];
+  }
+  function oshiDays(oshi, today) {
+    var diff = dateDiffDays(oshi.startDate, today || todayJst());
+    if (diff === null) return null;
+    return diff + (oshi.zeroDayStart === false ? 1 : 0);
+  }
+  function monthChekiCount(store, today) {
+    var ym = (today || todayJst()).slice(0, 7);
+    return (store && store.media || []).filter(function (m) {
+      return m.kind === "cheki" && String(m.takenDate || "").slice(0, 7) === ym;
+    }).length;
+  }
+
+  /* ---------- バックアップリマインド判定 ---------- */
+  function backupMeta() {
+    try {
+      var v = JSON.parse(lsGet(LS_BACKUP_META) || "null");
+      return v && typeof v === "object" ? v : null;
+    } catch (e) { return null; }
+  }
+  // 戻り値: null（出さない）か {message}
+  function reminderState(store, today) {
+    today = today || todayJst();
+    var snooze = lsGet(LS_SNOOZE);
+    if (snooze && snooze > today) return null;
+    if (!store) return null;
+    var chekiTotal = Math.floor((store.userExp || 0) / 10);
+    var mediaCount = (store.media || []).length;
+    var hasData = mediaCount > 0 || (store.oshi || []).length > 0 ||
+      (store.plans || []).length > 0 || (store.todos || []).length > 0 ||
+      loadDeadlines().length > 0;
+    if (!hasData) return null;
+    var meta = backupMeta();
+    if (!meta || !meta.date) {
+      // 初回チェックリストの案内と重ならないよう、チェキ3枚以上で催促する
+      if (mediaCount >= 3) {
+        return { message: "まだバックアップを保存していません。スマホを替えたりブラウザのデータを消したりすると、チェキも予定も消えてしまいます。" };
+      }
+      return null;
+    }
+    var unbacked = Math.max(0, chekiTotal - (meta.chekiCount || 0));
+    var since = dateDiffDays(meta.date, today);
+    if (unbacked >= 5) {
+      return { message: "前回のバックアップからチェキが" + unbacked + "枚分増えています。そろそろバックアップを保存しておくと安心です。" };
+    }
+    if (since !== null && since >= 14 && (unbacked > 0 || mediaCount > 0)) {
+      return { message: "前回のバックアップから" + since + "日たっています。予定や期限も含めて、バックアップを保存しておきましょう。" };
+    }
+    return null;
+  }
+
+  /* ---------- ホームのカード群 ---------- */
+  var CARD_CSS = "margin-top:16px;border-radius:24px;background:var(--surface);" +
+    "padding:16px;box-shadow:0 1px 3px rgba(58,36,56,.08)";
+  function insertHomeCard(main, card) {
+    var checklist = document.getElementById("oshi-checklist");
+    var anchor = checklist && checklist.parentNode === main
+      ? checklist.nextSibling : main.firstChild;
+    // 既存の自前カードの後ろに並べる（順序を安定させる）
+    var siblings = main.querySelectorAll("[data-features-card]");
+    if (siblings.length) {
+      var last = siblings[siblings.length - 1];
+      if (last !== card) anchor = last.nextSibling;
+    }
+    if (card.parentNode !== main || card.nextSibling !== anchor) {
+      main.insertBefore(card, anchor);
+    }
+  }
+  function removeCard(id) {
+    var n = document.getElementById(id);
+    if (n) n.remove();
+  }
+
+  function renderHome(store) {
+    var main = document.querySelector("main");
+    if (!main || currentTab() !== "ホーム") {
+      removeCard("features-reminder");
+      removeCard("features-upcoming");
+      removeCard("features-share");
+      return;
+    }
+    var today = todayJst();
+
+    /* バックアップリマインド */
+    var rem = reminderState(store, today);
+    if (!rem) {
+      removeCard("features-reminder");
+    } else {
+      var sig = rem.message;
+      var card = document.getElementById("features-reminder");
+      if (!card || card.dataset.sig !== sig) {
+        if (card) card.remove();
+        card = el("section", CARD_CSS + ";border:2px solid #f5b301");
+        card.id = "features-reminder";
+        card.dataset.featuresCard = "1";
+        card.dataset.sig = sig;
+        card.setAttribute("aria-label", "バックアップのおすすめ");
+        card.appendChild(el("h2", "font-size:15px;font-weight:900;margin:0",
+          "バックアップのおすすめ"));
+        card.appendChild(el("p",
+          "margin:6px 0 0;font-size:13px;font-weight:700;line-height:1.7;color:var(--dim)",
+          rem.message));
+        var row = el("div", "display:flex;gap:8px;margin-top:12px");
+        var go = el("button",
+          "flex:1;border:0;cursor:pointer;border-radius:999px;" +
+          "background:var(--accent);color:#fff;padding:11px;font-weight:800;" +
+          "font-size:14px;min-height:48px", "設定でバックアップする");
+        go.type = "button";
+        go.addEventListener("click", function () { goTab("設定"); });
+        var later = el("button",
+          "border:0;cursor:pointer;border-radius:999px;" +
+          "background:var(--surface-alt);color:var(--dim);padding:11px 16px;" +
+          "font-weight:800;font-size:14px;min-height:48px", "あとで");
+        later.type = "button";
+        later.setAttribute("aria-label", "バックアップのおすすめを7日間出さない");
+        later.addEventListener("click", function () {
+          var until = new Date(Date.parse(today + "T00:00:00Z") + 7 * 86400000)
+            .toISOString().slice(0, 10);
+          lsSet(LS_SNOOZE, until);
+          removeCard("features-reminder");
+        });
+        row.appendChild(go); row.appendChild(later);
+        card.appendChild(row);
+      }
+      insertHomeCard(main, card);
+    }
+
+    /* 近いチケット期限 */
+    var upcoming = sortDeadlines(loadDeadlines()).filter(function (d) {
+      if (d.done) return false;
+      var n = daysLeft(d, today);
+      return n !== null && n <= 7;
+    }).slice(0, 3);
+    if (!upcoming.length) {
+      removeCard("features-upcoming");
+    } else {
+      var usig = JSON.stringify(upcoming) + today;
+      var ucard = document.getElementById("features-upcoming");
+      if (!ucard || ucard.dataset.sig !== usig) {
+        if (ucard) ucard.remove();
+        ucard = el("section", CARD_CSS);
+        ucard.id = "features-upcoming";
+        ucard.dataset.featuresCard = "1";
+        ucard.dataset.sig = usig;
+        ucard.setAttribute("aria-label", "近いチケット期限");
+        ucard.appendChild(el("h2", "font-size:15px;font-weight:900;margin:0",
+          "近いチケット期限"));
+        var ul = el("ul", "list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px");
+        upcoming.forEach(function (d) {
+          var li = el("li",
+            "display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800");
+          var t = typeOf(d.type);
+          var badge = el("span",
+            "flex:none;background:" + t.color + ";color:#fff;border-radius:999px;" +
+            "padding:2px 9px;font-size:12px;font-weight:900", t.label);
+          li.appendChild(badge);
+          li.appendChild(el("span", "flex:1;min-width:0", d.title));
+          var n = daysLeft(d, today);
+          li.appendChild(el("span",
+            "flex:none;font-size:13px;font-weight:900;color:" +
+            (n <= 1 ? "#d92b4f" : "var(--accent-deep)"),
+            fmtDate(d.date) + "・" + leftLabel(d, today)));
+          ul.appendChild(li);
+        });
+        ucard.appendChild(ul);
+        var more = el("button",
+          "margin-top:12px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+          "background:var(--surface-alt);color:var(--accent-deep);padding:11px;" +
+          "font-weight:800;font-size:14px;min-height:48px",
+          "期限を管理する（予定タブへ）");
+        more.type = "button";
+        more.addEventListener("click", function () { goTab("予定"); });
+        ucard.appendChild(more);
+      }
+      insertHomeCard(main, ucard);
+    }
+
+    /* シェア画像 */
+    var oshi = mainOshi(store);
+    if (!oshi) {
+      removeCard("features-share");
+      return;
+    }
+    var days = oshiDays(oshi, today);
+    var monthCount = monthChekiCount(store, today);
+    var ssig = [oshi.id, oshi.name, days, monthCount, today].join("|");
+    var scard = document.getElementById("features-share");
+    if (!scard || scard.dataset.sig !== ssig) {
+      if (scard) scard.remove();
+      scard = el("section", CARD_CSS);
+      scard.id = "features-share";
+      scard.dataset.featuresCard = "1";
+      scard.dataset.sig = ssig;
+      scard.setAttribute("aria-label", "シェア画像を作る");
+      scard.appendChild(el("h2", "font-size:15px;font-weight:900;margin:0",
+        "シェア画像を作る"));
+      scard.appendChild(el("p",
+        "margin:6px 0 0;font-size:13px;font-weight:700;line-height:1.7;color:var(--dim)",
+        "XやLINEに貼れる画像をこの端末で作ります。入るのは選んだ数字と推しの名前だけです。"));
+      var srow = el("div", "display:grid;gap:8px;margin-top:12px");
+      var daysBtn = el("button",
+        "border:0;cursor:pointer;border-radius:999px;background:var(--accent);" +
+        "color:#fff;padding:12px;font-weight:800;font-size:14px;min-height:48px",
+        oshi.name + "を推して" + days + "日目の画像");
+      daysBtn.type = "button";
+      daysBtn.addEventListener("click", function () {
+        openShareModal({
+          kicker: "推して何日？",
+          title: oshi.name + (oshi.groupName ? "（" + oshi.groupName + "）" : "") +
+            "を推して",
+          big: days + (oshi.daysUnit || "日目"),
+          sub: "これからも応援しています",
+          color: oshi.color
+        }, "oshi-days.png");
+      });
+      srow.appendChild(daysBtn);
+      var monthBtn = el("button",
+        "border:0;cursor:pointer;border-radius:999px;" +
+        "background:var(--surface-alt);color:var(--accent-deep);padding:12px;" +
+        "font-weight:800;font-size:14px;min-height:48px",
+        "今月のチェキ" + monthCount + "枚の画像");
+      monthBtn.type = "button";
+      monthBtn.addEventListener("click", function () {
+        var ym = today.split("-");
+        openShareModal({
+          kicker: "今月のチェキ",
+          title: ym[0] + "年" + (+ym[1]) + "月のチェキは",
+          big: monthCount + "枚",
+          sub: oshi.name + "との思い出",
+          color: oshi.color
+        }, "oshi-cheki-month.png");
+      });
+      srow.appendChild(monthBtn);
+      scard.appendChild(srow);
+    }
+    insertHomeCard(main, scard);
+  }
+
+  /* ---------- 予定タブ：チケット期限カード ---------- */
+  function renderDeadlines(store) {
+    var main = document.querySelector("main");
+    if (!main || currentTab() !== "予定") {
+      removeCard("features-deadlines");
+      return;
+    }
+    var today = todayJst();
+    var list = sortDeadlines(loadDeadlines());
+    var oshiList = (store && store.oshi) || [];
+    var sig = JSON.stringify(list) + "|" +
+      oshiList.map(function (o) { return o.id + ":" + o.name; }).join(",") +
+      "|" + today;
+    var card = document.getElementById("features-deadlines");
+    if (card && card.dataset.sig === sig && card.parentNode === main) return;
+    // 入力中は描き直さない（入力内容が消えるため）。保存・削除の直後は
+    // フォーカスがボタン側にあるので、ここで止まることはない。
+    if (card && card.contains(document.activeElement) &&
+        /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) {
+      return;
+    }
+    if (card) card.remove();
+    card = el("section", CARD_CSS);
+    card.id = "features-deadlines";
+    card.dataset.featuresCard = "1";
+    card.dataset.sig = sig;
+    card.setAttribute("aria-label", "チケットの期限管理");
+    card.appendChild(el("h2", "font-size:16px;font-weight:900;margin:0",
+      "チケットの期限（申込・当落・入金）"));
+    card.appendChild(el("p",
+      "margin:6px 0 0;font-size:13px;font-weight:700;line-height:1.7;color:var(--dim)",
+      "申込締切・当落発表・入金期限を近い順に表示します。7日以内の期限はホームにも出ます。"));
+
+    if (!list.length) {
+      card.appendChild(el("p",
+        "margin:12px 0 0;font-size:14px;font-weight:800;color:var(--dim)",
+        "まだ期限が登録されていません。下のフォームから追加できます。"));
+    } else {
+      var ul = el("ul", "list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px");
+      list.forEach(function (d) {
+        var t = typeOf(d.type);
+        var n = daysLeft(d, today);
+        var urgent = !d.done && n !== null && n <= 3;
+        var li = el("li",
+          "border:2px solid " + (urgent ? "#d92b4f" : "var(--border)") +
+          ";border-radius:18px;padding:10px 12px;" +
+          (d.done ? "opacity:.55" : ""));
+        var head = el("div", "display:flex;align-items:center;gap:8px;flex-wrap:wrap");
+        head.appendChild(el("span",
+          "background:" + t.color + ";color:#fff;border-radius:999px;" +
+          "padding:2px 9px;font-size:12px;font-weight:900", t.label));
+        head.appendChild(el("span",
+          "flex:1;min-width:0;font-size:15px;font-weight:900;" +
+          (d.done ? "text-decoration:line-through" : ""), d.title));
+        head.appendChild(el("span",
+          "font-size:13px;font-weight:900;color:" +
+          (urgent ? "#d92b4f" : "var(--accent-deep)"), leftLabel(d, today)));
+        li.appendChild(head);
+        var oshi = oshiList.filter(function (o) { return o.id === d.oshiId; })[0];
+        var meta = fmtDate(d.date) + (d.time ? " " + d.time + "まで" : "") +
+          (oshi ? "・" + oshi.name : "") + (d.memo ? "・" + d.memo : "");
+        li.appendChild(el("p",
+          "margin:4px 0 0;font-size:13px;font-weight:700;color:var(--dim)", meta));
+        var actions = el("div", "display:flex;gap:8px;margin-top:8px");
+        var doneBtn = el("button",
+          "flex:1;border:0;cursor:pointer;border-radius:999px;" +
+          "background:var(--surface-alt);color:var(--accent-deep);padding:9px;" +
+          "font-weight:800;font-size:13px;min-height:44px",
+          d.done ? "未完了に戻す" : "完了にする");
+        doneBtn.type = "button";
+        doneBtn.setAttribute("aria-label",
+          d.title + "の" + t.label + (d.done ? "を未完了に戻す" : "を完了にする"));
+        doneBtn.addEventListener("click", function () {
+          var all = loadDeadlines();
+          all.forEach(function (x) { if (x.id === d.id) x.done = !x.done; });
+          saveDeadlines(all);
+          schedule(true);
+        });
+        var delBtn = el("button",
+          "border:0;cursor:pointer;border-radius:999px;background:transparent;" +
+          "color:#d92b4f;padding:9px 14px;font-weight:800;font-size:13px;" +
+          "min-height:44px", "削除");
+        delBtn.type = "button";
+        delBtn.setAttribute("aria-label", d.title + "の" + t.label + "を削除");
+        delBtn.addEventListener("click", function () {
+          if (!window.confirm("「" + d.title + "」の" + t.label + "を削除しますか？")) return;
+          saveDeadlines(loadDeadlines().filter(function (x) { return x.id !== d.id; }));
+          schedule(true);
+        });
+        actions.appendChild(doneBtn);
+        actions.appendChild(delBtn);
+        li.appendChild(actions);
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+    }
+
+    /* 追加フォーム */
+    var form = el("div", "margin-top:16px;border-top:2px dashed var(--border);padding-top:14px");
+    form.appendChild(el("h3", "font-size:14px;font-weight:900;margin:0", "期限を追加"));
+    var inputCss = "width:100%;box-sizing:border-box;margin-top:8px;border:2px solid " +
+      "var(--border);border-radius:14px;padding:11px;font-size:16px;" +
+      "font-weight:700;background:var(--surface);color:var(--text);min-height:48px";
+    var titleInput = el("input", inputCss);
+    titleInput.type = "text";
+    titleInput.placeholder = "イベント名（例：○○ワンマン）";
+    titleInput.setAttribute("aria-label", "期限のイベント名");
+    form.appendChild(titleInput);
+    var typeSelect = el("select", inputCss);
+    typeSelect.setAttribute("aria-label", "期限の種類");
+    DEADLINE_TYPES.forEach(function (t) {
+      var opt = el("option", "", t.label);
+      opt.value = t.id;
+      typeSelect.appendChild(opt);
+    });
+    form.appendChild(typeSelect);
+    var dateRow = el("div", "display:flex;gap:8px");
+    var dateInput = el("input", inputCss + ";flex:1");
+    dateInput.type = "date";
+    dateInput.value = today;
+    dateInput.setAttribute("aria-label", "期限の日付");
+    var timeInput = el("input", inputCss + ";flex:0 0 38%");
+    timeInput.type = "time";
+    timeInput.setAttribute("aria-label", "期限の時刻（任意）");
+    dateRow.appendChild(dateInput);
+    dateRow.appendChild(timeInput);
+    form.appendChild(dateRow);
+    var oshiSelect = null;
+    if (oshiList.length) {
+      oshiSelect = el("select", inputCss);
+      oshiSelect.setAttribute("aria-label", "期限の推し（任意）");
+      var none = el("option", "", "推しを選ぶ（任意）");
+      none.value = "";
+      oshiSelect.appendChild(none);
+      oshiList.forEach(function (o) {
+        var opt = el("option", "", o.name);
+        opt.value = String(o.id);
+        oshiSelect.appendChild(opt);
+      });
+      form.appendChild(oshiSelect);
+    }
+    var memoInput = el("input", inputCss);
+    memoInput.type = "text";
+    memoInput.placeholder = "メモ（任意・例：コンビニ払い）";
+    memoInput.setAttribute("aria-label", "期限のメモ（任意）");
+    form.appendChild(memoInput);
+    var err = el("p",
+      "display:none;margin:8px 0 0;font-size:13px;font-weight:800;color:#d92b4f");
+    err.setAttribute("role", "alert");
+    form.appendChild(err);
+    var addBtn = el("button",
+      "margin-top:12px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--accent);color:#fff;padding:12px;font-weight:800;" +
+      "font-size:15px;min-height:48px", "期限を追加する");
+    addBtn.type = "button";
+    addBtn.addEventListener("click", function () {
+      var title = titleInput.value.trim();
+      var date = dateInput.value;
+      if (!title) {
+        err.textContent = "イベント名を入れてください。";
+        err.style.display = "block";
+        titleInput.focus();
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          dateDiffDays(date, date) !== 0) {
+        err.textContent = "日付を正しく入れてください。";
+        err.style.display = "block";
+        dateInput.focus();
+        return;
+      }
+      var all = loadDeadlines();
+      all.push({
+        id: "td-" + Date.now().toString(36) + "-" +
+          Math.random().toString(36).slice(2, 8),
+        title: title,
+        type: typeSelect.value,
+        date: date,
+        time: timeInput.value || "",
+        oshiId: oshiSelect && oshiSelect.value ? Number(oshiSelect.value) : null,
+        memo: memoInput.value.trim(),
+        done: false
+      });
+      saveDeadlines(all);
+      schedule(true);
+    });
+    form.appendChild(addBtn);
+    card.appendChild(form);
+    main.insertBefore(card, main.firstChild);
+  }
+
+  /* ---------- 設定：復元ガイド ---------- */
+  function renderRestoreGuide() {
+    if (currentTab() !== "設定") return;
+    var section = document.querySelector(
+      'section[aria-label="データのバックアップ"],' +
+      'section[aria-label="チェキのバックアップ"]');
+    if (!section) return;
+    if (document.getElementById("features-restore-guide")) return;
+    var guide = el("div",
+      "margin-top:12px;border:2px dashed var(--border);border-radius:18px;padding:12px");
+    guide.id = "features-restore-guide";
+    guide.appendChild(el("h3", "font-size:14px;font-weight:900;margin:0",
+      "機種変更・別の端末への復元のしかた"));
+    guide.appendChild(el("ol",
+      "margin:8px 0 0;padding-left:20px;font-size:13px;font-weight:700;" +
+      "line-height:1.8;color:var(--dim)"));
+    var ol = guide.lastChild;
+    ["古い端末で「クラウド／端末に保存」からバックアップを保存する",
+     "新しい端末でこのアプリを開き、推しを登録する前に下のボタンから復元する",
+     "保存したバックアップファイルを選ぶと、チェキ・推し・予定・チケット期限・ポイントが合体します（今のデータは消えません）"
+    ].forEach(function (text) {
+      ol.appendChild(el("li", "", text));
+    });
+    var btn = el("button",
+      "margin-top:10px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--surface-alt);color:var(--accent-deep);padding:11px;" +
+      "font-weight:800;font-size:14px;min-height:48px",
+      "バックアップファイルから復元する");
+    btn.type = "button";
+    btn.addEventListener("click", function () {
+      // 本体の復元ボタンは「その他の方法」の中に隠れていることがあるので、
+      // まず開いてから本体のボタンを押す。
+      var toggle = section.querySelector("[data-ux-backup-toggle]");
+      var restore = section.querySelector(
+        'button[aria-label="バックアップファイルから復元する"]');
+      if (toggle && restore && restore.style.display === "none") {
+        toggle.click();
+        restore = section.querySelector(
+          'button[aria-label="バックアップファイルから復元する"]');
+      }
+      if (restore) restore.click();
+    });
+    guide.appendChild(btn);
+    section.appendChild(guide);
+  }
+
+  /* ---------- ガチャ／おみくじ結果へのシェアボタン ---------- */
+  function addResultShareButton(anchorBtn, specFn, label) {
+    if (!anchorBtn || anchorBtn.dataset.featuresShare === "1") return;
+    anchorBtn.dataset.featuresShare = "1";
+    var btn = el("button",
+      "display:block;margin:12px auto 0;border:0;cursor:pointer;" +
+      "border-radius:999px;background:var(--accent,#ff4d8d);color:#fff;" +
+      "padding:11px 22px;font-weight:800;font-size:14px;min-height:48px",
+      label || "結果をシェア画像にする");
+    btn.type = "button";
+    btn.setAttribute("data-features-share-btn", "1");
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var spec = specFn();
+      if (spec) openShareModal(spec.spec, spec.filename);
+    });
+    anchorBtn.parentNode.insertBefore(btn, anchorBtn);
+  }
+  function renderResultShare() {
+    // おみくじ結果ダイアログ
+    var dialog = document.querySelector(
+      '[role="dialog"][aria-label="チェキおみくじの結果"]');
+    if (dialog) {
+      var close = dialog.querySelector(
+        'button[aria-label="おみくじの結果を閉じる"]');
+      if (close) {
+        addResultShareButton(close, function () {
+          var text = dialog.textContent || "";
+          var rank = (text.match(/(大吉|中吉|小吉|末吉|吉|凶)/) || [])[1] || "おみくじ";
+          var num = (text.match(/第(\d+)番/) || [])[1];
+          return {
+            spec: {
+              kicker: "推し活みくじ" + (num ? " 第" + num + "番" : ""),
+              title: "今日の推し活運は",
+              big: rank,
+              sub: "推しとの時間が輝きますように",
+              color: "#d6455b"
+            },
+            filename: "oshi-omikuji.png"
+          };
+        });
+      }
+    }
+    // ガチャ演出の結果（閉じるボタンの近くに結果タイトルがある）
+    ["ガチャの結果を閉じる", "10連の結果を閉じる"].forEach(function (label) {
+      var btns = document.querySelectorAll(
+        'button[aria-label="' + label + '"]');
+      btns.forEach(function (closeBtn) {
+        addResultShareButton(closeBtn, function () {
+          // 結果タイトルは閉じるボタンと同じ親要素の中にある。
+          var scope = closeBtn.parentNode || closeBtn;
+          if (!scope.querySelector("p") && scope.parentNode) {
+            scope = scope.parentNode;
+          }
+          var text = (scope.textContent || "").replace(/\s+/g, " ").trim();
+          var is10 = label.indexOf("10連") === 0;
+          var title = is10 ? "10連ガチャの結果" : "ガチャの結果";
+          var big = "";
+          var mNew = text.match(/NEW\s*(\d+)\s*種/);
+          if (is10 && mNew) big = "NEW " + mNew[1] + "種";
+          if (!big) {
+            // 結果タイトルらしい行（レアリティ＋名前）を拾う
+            var pTexts = Array.prototype.map.call(
+              scope.querySelectorAll("p"),
+              function (p) { return p.textContent || ""; });
+            var lines = (pTexts.length ? pTexts.join("\n")
+              : (scope.innerText || text)).split("\n")
+              .map(function (s) { return s.trim(); })
+              .filter(function (s) {
+                return s && s.length <= 40 &&
+                  !/閉じる|すでに持ってた|pt戻りました|ドーン|キラーン|結果をシェア/.test(s);
+              });
+            big = lines.filter(function (s) {
+              return /(LR|UR|SR|SSR|R|C|N)/.test(s) || s.length >= 3;
+            })[0] || "ガチャ結果";
+          }
+          return {
+            spec: {
+              kicker: "ポーズガチャ",
+              title: title,
+              big: big,
+              sub: "特典会で使ってみよう",
+              color: "#8b7cf6"
+            },
+            filename: "oshi-gacha.png"
+          };
+        });
+      });
+    });
+  }
+
+  /* ---------- 全体レンダリング ---------- */
+  var rendering = false;
+  var pendingForce = false;
+  function render(force) {
+    if (rendering) { pendingForce = pendingForce || !!force; return; }
+    rendering = true;
+    loadStore().then(function (store) {
+      rendering = false;
+      try {
+        renderHome(store);
+        renderDeadlines(store);
+        renderRestoreGuide();
+        renderResultShare();
+      } catch (e) { /* オーバーレイの失敗で本体を止めない */ }
+      if (pendingForce) { pendingForce = false; render(true); }
+    }).catch(function () { rendering = false; });
+  }
+  var timer = null;
+  function schedule(force) {
+    if (force) { render(true); return; }
+    if (timer) return;
+    timer = setTimeout(function () { timer = null; render(false); }, 250);
+  }
+  var observer = new MutationObserver(function () { schedule(false); });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { render(false); });
+  } else {
+    render(false);
+  }
+
+  // 検証用に最小限の内部関数を公開する（個人データは含まない）。
+  window.__oshiFeatures = {
+    drawShareImage: drawShareImage,
+    loadDeadlines: loadDeadlines,
+    sortDeadlines: sortDeadlines,
+    leftLabel: leftLabel,
+    reminderState: reminderState,
+    oshiDays: oshiDays,
+    monthChekiCount: monthChekiCount,
+    todayJst: todayJst
+  };
+})();

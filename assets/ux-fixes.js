@@ -7,6 +7,10 @@
    - コントラスト・最小文字サイズ・タップ領域の底上げ
    - 入力途中モーダルの×確認／エラートーストの保持表示
    - 「記念日の通知」文言を実態（アプリ内表示）に合わせる
+   - ガチャ／おみくじの連打で複数回分引かれるのを防ぐ（2秒ロック）
+   - 別タブでデータが更新されたら再読み込みを促す（後勝ち上書き防止）
+   - LINE／X／TikTok等のアプリ内ブラウザで開いたら警告する
+   - 読み込みに失敗して固まったら案内を出す
    Reactが管理するノードは移動しない（隠す・付け足すだけ）ことで、
    再描画や画面遷移で壊れないようにしている。
    MutationObserver は差分チェック付きで、同じ状態では何も書かない。 */
@@ -403,7 +407,7 @@
     "通知時間": "表示する時間"
   };
   var NOTE_OLD = "設定した通知時間以降にホームへ「記念日のお知らせ」として表示されます";
-  var NOTE_NEW = "プッシュ通知はされません。アプリを開いたときに、設定した時間以降であればホームに「記念日のお知らせ」として表示されます";
+  var NOTE_NEW = "設定した時間以降にアプリを開くと、ホームに「記念日のお知らせ」として表示されます（プッシュ通知はされません）";
   function renderAnniversaryText() {
     // 推し編集フォーム内だけにある文言なので、無ければすぐ終わる。
     if (!document.querySelector('button[aria-label="記念日の通知"],' +
@@ -419,7 +423,8 @@
       if (Object.prototype.hasOwnProperty.call(TEXT_REPLACEMENTS, trimmed)) {
         node.nodeValue = text.replace(trimmed, TEXT_REPLACEMENTS[trimmed]);
       } else if (text.indexOf(NOTE_OLD) !== -1) {
-        node.nodeValue = text.replace(NOTE_OLD, NOTE_NEW);
+        node.nodeValue = text.replace(NOTE_OLD, NOTE_NEW)
+          .replace("通知タイミング", "お知らせタイミング");
       }
     }
     var ariaMap = {
@@ -436,7 +441,7 @@
   }
 
   /* ---------- 7. エラートーストの保持 ---------- */
-  var ERROR_RE = /失敗|エラー|できませんでした|中止しました|大きすぎます|ではありません/;
+  var ERROR_RE = /失敗|エラー|できませんでした|中止しました|大きすぎます|ではありません|読み取れませんでした|Unexpected|JSON/;
   var keptToastText = null;
   function renderKeptToast() {
     var toasts = document.querySelectorAll('div[role="status"]');
@@ -519,6 +524,198 @@
     }
   }, true);
 
+  /* ---------- 8. ガチャ／おみくじの連打ロック ---------- */
+  // 同じタイミングで複数回タップされると、画面が切り替わる前に
+  // 抽選が複数回走ってポイントが複数回分引かれてしまうため、
+  // 抽選ボタンの連続クリックを2秒間だけ無効にする。
+  // 演出を見て結果を閉じてから回す通常の操作は2秒以上空く。
+  var PULL_RE = /^(50ptで1回|500ptで10連|無料で1回回す|ベータ版特典で無料で回す|ベータ版特典で引き直す|おみくじを引く)/;
+  var lastPullAt = 0;
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    var btn = t && t.closest ? t.closest("button") : null;
+    if (!btn || btn.disabled) return;
+    var label = (btn.textContent || "").trim();
+    if (!PULL_RE.test(label)) return;
+    var now = Date.now();
+    if (now - lastPullAt < 2000) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    lastPullAt = now;
+  }, true);
+
+  /* ---------- 9. 別タブ更新の警告（後勝ち上書き防止） ---------- */
+  // データは画面ごとにメモリへ読み込んで丸ごと保存するため、
+  // 2つのタブで同時に使うと後から保存した方で上書きされてしまう。
+  // 保存（IndexedDBへの書き込み）を検知して他タブへ知らせ、
+  // 受け取ったタブでは再読み込みを促す。
+  var LS_STORE_UPDATED = "oshi-store-updated-at";
+  var dismissedSignal = null;
+  try {
+    var idbProto = window.IDBObjectStore && IDBObjectStore.prototype;
+    if (idbProto && idbProto.put && !idbProto.__oshiPutPatched) {
+      var origPut = idbProto.put;
+      idbProto.put = function () {
+        var req = origPut.apply(this, arguments);
+        try {
+          if (arguments[1] === "store-v1") {
+            localStorage.setItem(LS_STORE_UPDATED,
+              Date.now() + ":" + Math.random().toString(36).slice(2));
+          }
+        } catch (e) {}
+        return req;
+      };
+      idbProto.__oshiPutPatched = true;
+    }
+  } catch (e) {}
+  window.addEventListener("storage", function (e) {
+    if (e.key !== LS_STORE_UPDATED || !e.newValue) return;
+    if (e.newValue === dismissedSignal) return;
+    showTabWarning(e.newValue);
+  });
+  function showTabWarning(signal) {
+    var old = document.getElementById("ux-tab-warning");
+    if (old) old.remove();
+    var box = el("div",
+      "position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 12px);" +
+      "z-index:80;margin:0 auto;max-width:560px;background:#fffbeb;color:#92400e;" +
+      "border:2px solid #f59e0b;border-radius:20px;padding:12px 14px;" +
+      "box-shadow:0 8px 24px rgba(58,36,56,.25)");
+    box.id = "ux-tab-warning";
+    box.setAttribute("role", "alert");
+    box.appendChild(el("p",
+      "margin:0;font-size:13px;font-weight:800;line-height:1.7",
+      "別のタブ／画面でデータが更新されました。この画面のまま登録すると、" +
+      "そちらの更新が上書きされてしまうことがあります。再読み込みしてください。"));
+    var row = el("div", "display:flex;gap:8px;margin-top:10px");
+    var reload = el("button",
+      "flex:1;border:0;cursor:pointer;border-radius:999px;background:var(--accent);" +
+      "color:#fff;padding:10px;font-weight:800;font-size:14px;min-height:44px",
+      "再読み込みする");
+    reload.type = "button";
+    reload.addEventListener("click", function () { location.reload(); });
+    var close = el("button",
+      "flex:none;border:0;cursor:pointer;border-radius:999px;background:var(--surface-alt);" +
+      "color:var(--dim);padding:10px 16px;font-weight:800;font-size:14px;min-height:44px",
+      "閉じる");
+    close.type = "button";
+    close.setAttribute("aria-label", "別タブ更新のお知らせを閉じる");
+    close.addEventListener("click", function () {
+      dismissedSignal = signal;
+      box.remove();
+    });
+    row.appendChild(reload);
+    row.appendChild(close);
+    box.appendChild(row);
+    document.body.appendChild(box);
+  }
+
+  /* ---------- 11. アプリ内ブラウザ警告 ---------- */
+  // 招待券を経由せずアプリURLを直接LINE／X／TikTok等で開いた場合も、
+  // 保存場所が分かれてデータが消えたように見える事故を防ぐ。
+  var INAPP_RE = /Line\/|Twitter|FBAN|FBAV|Instagram|MicroMessenger|TikTok|musical_ly|BytedanceWebview|Discord|Slack\/|GSA\//i;
+  function renderInAppWarning() {
+    if (!INAPP_RE.test(navigator.userAgent || "") || isStandalone()) return;
+    if (document.getElementById("ux-inapp-warning")) return;
+    try {
+      if (sessionStorage.getItem("oshi-inapp-warning-dismissed") === "1") return;
+    } catch (e) {}
+    if (!document.body) return;
+    var box = el("div",
+      "position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);" +
+      "z-index:80;margin:0 auto;max-width:560px;background:#fef2f2;color:#991b1b;" +
+      "border:2px solid #dc2626;border-radius:20px;padding:12px 14px;" +
+      "box-shadow:0 8px 24px rgba(58,36,56,.25)");
+    box.id = "ux-inapp-warning";
+    box.setAttribute("role", "alert");
+    box.appendChild(el("p",
+      "margin:0;font-size:13px;font-weight:800;line-height:1.7",
+      "⚠ いまLINE／Xなどのアプリ内ブラウザで開いています。このまま登録すると、" +
+      "後でSafariやChromeで開いたときにデータが消えたように見えてしまいます。" +
+      "登録を始める前に、Safari／Chromeで開き直してください。"));
+    var row = el("div", "display:flex;gap:8px;margin-top:10px");
+    var copy = el("button",
+      "flex:1;border:0;cursor:pointer;border-radius:999px;background:#dc2626;" +
+      "color:#fff;padding:10px;font-weight:800;font-size:14px;min-height:44px",
+      "アプリのURLをコピー");
+    copy.type = "button";
+    var status = el("p",
+      "display:none;margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.6;word-break:break-all");
+    copy.addEventListener("click", function () {
+      var url = location.origin + location.pathname;
+      function fallback() {
+        status.style.display = "block";
+        status.textContent = "コピーできませんでした。下のURLを長押しでコピーして、Safari／Chromeに貼り付けてください：" + url;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () {
+          status.style.display = "block";
+          status.textContent = "コピーしました！Safari／Chromeに貼り付けて開いてください。";
+        }, fallback);
+      } else {
+        fallback();
+      }
+    });
+    var close = el("button",
+      "flex:none;border:0;cursor:pointer;border-radius:999px;background:var(--surface-alt);" +
+      "color:var(--dim);padding:10px 16px;font-weight:800;font-size:14px;min-height:44px",
+      "閉じる");
+    close.type = "button";
+    close.setAttribute("aria-label", "アプリ内ブラウザの警告を閉じる");
+    close.addEventListener("click", function () {
+      try { sessionStorage.setItem("oshi-inapp-warning-dismissed", "1"); } catch (e) {}
+      box.remove();
+    });
+    row.appendChild(copy);
+    row.appendChild(close);
+    box.appendChild(row);
+    box.appendChild(status);
+    document.body.appendChild(box);
+  }
+
+  /* ---------- 12. 読み込み失敗時の案内 ---------- */
+  // 保存データが壊れている等で読み込みに失敗すると、アプリ本体は
+  // 上書きを防ぐため停止するが、画面は「読み込み中…」のままになる。
+  // 10秒たっても起動しなければ、状況と対処を案内する。
+  var bootAt = Date.now();
+  function renderLoadFailure() {
+    var nav = document.querySelector('nav[aria-label="メインメニュー"]');
+    var existing = document.getElementById("ux-load-failure");
+    if (nav) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing || !document.body || Date.now() - bootAt < 10000) return;
+    var box = el("div",
+      "position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);" +
+      "z-index:80;margin:0 auto;max-width:480px;background:#fffbeb;color:#92400e;" +
+      "border:2px solid #f59e0b;border-radius:20px;padding:14px 16px;text-align:left;" +
+      "box-shadow:0 8px 24px rgba(58,36,56,.25)");
+    box.id = "ux-load-failure";
+    box.setAttribute("role", "alert");
+    box.appendChild(el("p",
+      "margin:0;font-size:14px;font-weight:800;line-height:1.8",
+      "読み込みに時間がかかっています。通信環境を確認して再読み込みしてください。" +
+      "何度も表示される場合は、保存データが読み取れていない可能性があります" +
+      "（データが消えたわけではありません）。ブラウザのデータを消さずに、" +
+      "招待してくれた方へこの画面のスクリーンショットを送ってください。"));
+    var reload = el("button",
+      "margin-top:12px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--accent);color:#fff;padding:12px;font-weight:800;" +
+      "font-size:15px;min-height:44px", "再読み込みする");
+    reload.type = "button";
+    reload.addEventListener("click", function () { location.reload(); });
+    box.appendChild(reload);
+    document.body.appendChild(box);
+  }
+  // MutationObserver が止まっていても気づけるよう、定期的にも確認する。
+  setInterval(function () {
+    try { renderLoadFailure(); } catch (e) {}
+    try { renderInAppWarning(); } catch (e) {}
+  }, 3000);
+
   /* ---------- 全体スキャン（差分チェック付き） ---------- */
   var timer = null;
   function scan() {
@@ -530,6 +727,8 @@
     try { renderChekiFold(); } catch (e) {}
     try { renderAnniversaryText(); } catch (e) {}
     try { renderKeptToast(); } catch (e) {}
+    try { renderInAppWarning(); } catch (e) {}
+    try { renderLoadFailure(); } catch (e) {}
   }
   function schedule() {
     if (timer) return;
