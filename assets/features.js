@@ -668,7 +668,101 @@
     insertHomeCard(main, scard);
   }
 
+  /* ---------- 予定タブ：配置変更 ----------
+     上から カレンダー → メンバー → 直近の予定（選択日の予定）→
+     これからのチケット・予定 → チケットの期限 の順にする。
+     Reactが管理するノードは移動せず、親をflex columnにして
+     orderだけを付ける（再描画でノードが差し替わっても付け直す）。 */
+  function scheduleContainer() {
+    var cal = document.querySelector('main section[aria-label="カレンダー"]');
+    return cal ? cal.parentNode : null;
+  }
+  function headingChild(container, pred) {
+    var kids = container.children;
+    for (var i = 0; i < kids.length; i++) {
+      var h = kids[i].querySelector(":scope > h2");
+      if (h && pred((h.textContent || "").trim())) return kids[i];
+    }
+    return null;
+  }
+  function setOrder(node, order) {
+    if (node && node.style.order !== String(order)) {
+      node.style.order = String(order);
+    }
+  }
+  function renderScheduleLayout() {
+    if (currentTab() !== "予定") return;
+    var container = scheduleContainer();
+    if (!container) return;
+    if (container.style.display !== "flex") {
+      container.style.display = "flex";
+      container.style.flexDirection = "column";
+    }
+    var cal = container.querySelector(':scope > section[aria-label="カレンダー"]');
+    setOrder(cal, 10);
+    if (cal && cal.style.marginTop !== "0px") cal.style.marginTop = "0px";
+    // メンバー（推し登録があるときだけ出る）
+    var memberList = container.querySelector(
+      ':scope > div[aria-label="メンバー一覧"]');
+    if (memberList) {
+      setOrder(memberList.previousElementSibling, 20);
+      setOrder(memberList, 21);
+    }
+    // 直近の予定（選択日の予定の見出しと中身）
+    var dayHead = headingChild(container, function (t) {
+      return /の予定$/.test(t) && t.indexOf("これから") !== 0;
+    });
+    if (dayHead) {
+      setOrder(dayHead, 30);
+      setOrder(dayHead.nextElementSibling, 31);
+    }
+    // これからのチケット・予定（見出しラッパーと中身、過去分も続ける）
+    var upcoming = headingChild(container, function (t) {
+      return t === "これからのチケット・予定";
+    });
+    if (!upcoming) {
+      var wrap = container.querySelector(":scope > div.scroll-mt-4");
+      if (wrap && /これからのチケット・予定/.test(wrap.textContent || "")) {
+        upcoming = wrap;
+      }
+    }
+    if (upcoming) {
+      setOrder(upcoming, 40);
+      var node = upcoming.nextElementSibling;
+      var order = 41;
+      while (node && order <= 44) {
+        var h = node.querySelector(":scope > h2");
+        var isTodo = h && (h.textContent || "").trim() === "やること";
+        if (isTodo || node.id === "features-deadlines") break;
+        setOrder(node, order++);
+        // 過去の予定の見出しの次（中身）まで含めて止める
+        if (h && /^過去の予定/.test((h.textContent || "").trim())) {
+          setOrder(node.nextElementSibling, order);
+          break;
+        }
+        if (order > 42) break;
+        node = node.nextElementSibling;
+      }
+    }
+    // チケットの期限（このオーバーレイのカード）
+    setOrder(document.getElementById("features-deadlines"), 50);
+    // 登録ボタンが下に移ったので、空表示の案内文も合わせる
+    var ps = container.querySelectorAll(":scope > p");
+    for (var j = 0; j < ps.length; j++) {
+      if ((ps[j].textContent || "").indexOf("上のボタンからチケットや予定") !== -1) {
+        ps[j].textContent = ps[j].textContent.replace(
+          "上のボタンから", "下のボタンから");
+      }
+    }
+    // 残り（登録ボタン・同期・やること等）は元の順序のまま後ろへ
+    var kids = container.children;
+    for (var i = 0; i < kids.length; i++) {
+      if (!kids[i].style.order) kids[i].style.order = String(60 + i);
+    }
+  }
+
   /* ---------- 予定タブ：チケット期限カード ---------- */
+  var deadlineFormOpen = false;
   function renderDeadlines(store) {
     var main = document.querySelector("main");
     if (!main || currentTab() !== "予定") {
@@ -682,7 +776,7 @@
       oshiList.map(function (o) { return o.id + ":" + o.name; }).join(",") +
       "|" + today;
     var card = document.getElementById("features-deadlines");
-    if (card && card.dataset.sig === sig && card.parentNode === main) return;
+    if (card && card.dataset.sig === sig && card.parentNode) return;
     // 入力中は描き直さない（入力内容が消えるため）。保存・削除の直後は
     // フォーカスがボタン側にあるので、ここで止まることはない。
     if (card && card.contains(document.activeElement) &&
@@ -704,7 +798,7 @@
     if (!list.length) {
       card.appendChild(el("p",
         "margin:12px 0 0;font-size:14px;font-weight:800;color:var(--dim)",
-        "まだ期限が登録されていません。下のフォームから追加できます。"));
+        "まだ期限が登録されていません。下の「期限を追加する」ボタンから追加できます。"));
     } else {
       var ul = el("ul", "list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px");
       list.forEach(function (d) {
@@ -765,8 +859,35 @@
       card.appendChild(ul);
     }
 
-    /* 追加フォーム */
-    var form = el("div", "margin-top:16px;border-top:2px dashed var(--border);padding-top:14px");
+    /* 追加フォーム（タップしたら出現する） */
+    var toggleBtn = el("button",
+      "margin-top:14px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--accent);color:#fff;padding:12px;font-weight:800;" +
+      "font-size:15px;min-height:48px",
+      deadlineFormOpen ? "入力を閉じる" : "＋ 期限を追加する");
+    toggleBtn.type = "button";
+    toggleBtn.setAttribute("aria-label", "チケット期限の入力画面を開閉する");
+    toggleBtn.setAttribute("aria-expanded", deadlineFormOpen ? "true" : "false");
+    card.appendChild(toggleBtn);
+    var form = el("div",
+      "margin-top:16px;border-top:2px dashed var(--border);padding-top:14px;" +
+      (deadlineFormOpen ? "" : "display:none"));
+    form.id = "features-deadline-form";
+    toggleBtn.setAttribute("aria-controls", form.id);
+    toggleBtn.addEventListener("click", function () {
+      deadlineFormOpen = !deadlineFormOpen;
+      form.style.display = deadlineFormOpen ? "" : "none";
+      toggleBtn.textContent = deadlineFormOpen ? "入力を閉じる" : "＋ 期限を追加する";
+      toggleBtn.setAttribute("aria-expanded",
+        deadlineFormOpen ? "true" : "false");
+      if (deadlineFormOpen) {
+        var first = form.querySelector("input");
+        if (first) first.focus();
+      } else if (form.contains(document.activeElement)) {
+        // 隠れた入力欄にフォーカスが残ると再描画が止まるため外す
+        document.activeElement.blur();
+      }
+    });
     form.appendChild(el("h3", "font-size:14px;font-weight:900;margin:0", "期限を追加"));
     var inputCss = "width:100%;box-sizing:border-box;margin-top:8px;border:2px solid " +
       "var(--border);border-radius:14px;padding:11px;font-size:16px;" +
@@ -852,11 +973,17 @@
         done: false
       });
       saveDeadlines(all);
+      deadlineFormOpen = false;
+      if (document.activeElement) document.activeElement.blur();
       schedule(true);
     });
     form.appendChild(addBtn);
     card.appendChild(form);
-    main.insertBefore(card, main.firstChild);
+    // 配置は renderScheduleLayout の order で決まるので、予定画面の
+    // コンテナの中に入れる（見つからなければ従来どおり main の先頭）。
+    var container = scheduleContainer();
+    if (container) container.appendChild(card);
+    else main.insertBefore(card, main.firstChild);
   }
 
   /* ---------- 設定：復元ガイド ---------- */
@@ -1209,6 +1336,7 @@
       try {
         renderHome(store);
         renderDeadlines(store);
+        renderScheduleLayout();
         renderRestoreGuide();
         renderResultShare();
         renderInviteBonus();

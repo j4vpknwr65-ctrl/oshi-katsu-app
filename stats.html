@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>利用状況（管理者用）｜推し活管理アプリ</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:#fffafc; color:#3a2438;
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif; }
+  h1 { font-size:20px; margin:4px 0 2px; }
+  .sub { color:#7a6577; font-size:13px; margin:0 0 14px; line-height:1.6; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:16px; }
+  .card { background:#fff; border:1px solid #f3dbe6; border-radius:16px; padding:12px; }
+  .card .label { font-size:12px; font-weight:700; color:#7a6577; }
+  .card .num { font-size:28px; font-weight:900; line-height:1.2; }
+  .panel { background:#fff; border:1px solid #f3dbe6; border-radius:16px; padding:14px; margin-bottom:16px; }
+  .panel h2 { font-size:15px; margin:0 0 10px; }
+  canvas { width:100%; height:220px; display:block; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; font-weight:700; margin-top:8px; }
+  .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px;
+    margin-right:5px; background:var(--c); vertical-align:-1px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:6px 4px; border-bottom:1px solid #f7e6ee; text-align:right; font-variant-numeric:tabular-nums; }
+  th:first-child, td:first-child { text-align:left; }
+  .controls { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
+  button { border:1px solid #f3dbe6; background:#fff; border-radius:999px; padding:7px 16px;
+    font-weight:800; color:#7a6577; cursor:pointer; font-size:13px; }
+  button[aria-pressed="true"] { background:#ff4d8d; border-color:#ff4d8d; color:#fff; }
+  #status { font-size:13px; color:#7a6577; margin-bottom:10px; }
+</style>
+</head>
+<body>
+<h1>利用状況（管理者用）</h1>
+<p class="sub">匿名カウンタの集計です。個人を特定する情報は含まれません。<br>
+「ユニーク端末」は同じ端末を1日1回だけ数えた近似値、「新規端末」は集計開始後に初めて開いた端末数です。集計開始前の利用は含まれません。</p>
+
+<div class="controls" role="group" aria-label="表示期間">
+  <button type="button" data-days="14" aria-pressed="true">直近14日</button>
+  <button type="button" data-days="30" aria-pressed="false">直近30日</button>
+  <button type="button" id="reload">再読み込み</button>
+</div>
+<div id="status" role="status">読み込み中…</div>
+
+<section class="cards" id="totals" aria-label="累計"></section>
+
+<section class="panel">
+  <h2>日別の推移</h2>
+  <canvas id="chart" width="900" height="440" aria-label="日別推移グラフ"></canvas>
+  <div class="legend" id="legend"></div>
+</section>
+
+<section class="panel">
+  <h2>曜日別の起動数（集計開始からの累計）</h2>
+  <canvas id="chart-wd" style="height:180px" aria-label="曜日別グラフ"></canvas>
+</section>
+
+<section class="panel">
+  <h2>時間帯別の起動数（集計開始からの累計・日本時間）</h2>
+  <canvas id="chart-h" style="height:180px" aria-label="時間帯別グラフ"></canvas>
+</section>
+
+<section class="panel">
+  <h2>1ユーザーあたりのチェキ登録</h2>
+  <p class="sub" id="cheki-avg" style="margin-bottom:10px">読み込み中…</p>
+  <canvas id="chart-mile" style="height:180px" aria-label="チェキ累計枚数の分布グラフ"></canvas>
+  <p class="sub" style="margin-top:8px">棒は「その枚数以上を登録した端末数」です（集計開始後に登録した分のみ）。平均は登録枚数÷新規端末数の近似で、集計開始前から使っていた人は分母・分子とも途中から入るため目安です。</p>
+</section>
+
+<section class="panel">
+  <h2>日別データ</h2>
+  <div style="overflow-x:auto">
+  <table id="table">
+    <thead><tr id="thead-row"><th>日付</th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  </div>
+</section>
+
+<script>
+(function () {
+  "use strict";
+  var NS = "oshi-katsu-51f96a87b4c6";
+  var testMode = new URLSearchParams(location.search).get("stats_test") === "1";
+  var API = "https://abacus.jasoncameron.dev/get/" + NS + (testMode ? "-test" : "") + "/";
+  var EVENTS = [
+    { key: "open",         label: "起動",         color: "#ff4d8d" },
+    { key: "daily-device", label: "ユニーク端末", color: "#8b7cf6" },
+    { key: "new-device",   label: "新規端末",     color: "#ffb26b" },
+    { key: "invite-view",  label: "招待券表示",   color: "#4db6ff" },
+    { key: "invite-open",  label: "招待経由起動", color: "#2ecc71" },
+    { key: "cheki-add",    label: "チェキ登録",   color: "#e74c3c" },
+    { key: "oshi-add",     label: "推し登録",     color: "#f39c12" }
+  ];
+  var days = 14;
+  var cache = {}; // key -> value（過去日は変わらないので再取得しない）
+
+  function jstDate(offsetDays) {
+    var now = new Date(Date.now() + offsetDays * 86400000);
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(now);
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // Abacusのレート制限（30回/10秒/IP）に当たらないよう少しずつ取得する
+  function fetchCount(key) {
+    if (key in cache) return Promise.resolve(cache[key]);
+    return fetch(API + key, { cache: "no-store" })
+      .then(function (res) {
+        if (res.status === 404) return 0; // まだ誰も数えていない
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json().then(function (j) { return j.value || 0; });
+      })
+      .then(function (v) { cache[key] = v; return v; })
+      .catch(function () { return null; }); // 取得失敗は「不明」として表示
+  }
+  function fetchMany(keys) {
+    var out = new Array(keys.length);
+    var i = 0;
+    function next() {
+      if (i >= keys.length) return Promise.resolve(out);
+      var batch = keys.slice(i, i + 8);
+      var start = i;
+      i += batch.length;
+      return Promise.all(batch.map(fetchCount)).then(function (vals) {
+        vals.forEach(function (v, j) { out[start + j] = v; });
+        return sleep(350).then(next);
+      });
+    }
+    return next();
+  }
+
+  function renderTotals(totals) {
+    document.getElementById("totals").innerHTML = EVENTS.map(function (ev, i) {
+      var v = totals[i];
+      return '<div class="card"><div class="label">' + ev.label + '（累計）</div>' +
+        '<div class="num">' + (v === null ? "—" : v.toLocaleString()) + "</div></div>";
+    }).join("");
+  }
+  function renderLegend() {
+    document.getElementById("legend").innerHTML = EVENTS.map(function (ev) {
+      return '<span style="--c:' + ev.color + '">' + ev.label + "</span>";
+    }).join("");
+  }
+  function renderTable(dates, series) {
+    document.getElementById("thead-row").innerHTML = "<th>日付</th>" +
+      EVENTS.map(function (ev) { return "<th>" + ev.label + "</th>"; }).join("");
+    document.getElementById("tbody").innerHTML = dates.map(function (d, di) {
+      return "<tr><td>" + d.slice(5).replace("-", "/") + "</td>" +
+        EVENTS.map(function (ev, ei) {
+          var v = series[ei][di];
+          return "<td>" + (v === null ? "—" : v) + "</td>";
+        }).join("") + "</tr>";
+    }).reverse().join("");
+  }
+  function renderChart(dates, series) {
+    var canvas = document.getElementById("chart");
+    var dpr = window.devicePixelRatio || 1;
+    var w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    var ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    var padL = 34, padR = 22, padT = 10, padB = 26;
+    var cw = w - padL - padR, ch = h - padT - padB;
+    var max = 1;
+    series.forEach(function (s) { s.forEach(function (v) { if (v && v > max) max = v; }); });
+    ctx.font = "11px sans-serif"; ctx.fillStyle = "#7a6577";
+    // 横グリッド＋Y軸ラベル（0・中間・最大）
+    (max <= 2 ? [0, 1] : [0, 0.5, 1]).forEach(function (f) {
+      var y = padT + ch * (1 - f);
+      ctx.strokeStyle = "#f3dbe6"; ctx.beginPath();
+      ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      ctx.textAlign = "right";
+      ctx.fillText(String(Math.round(max * f)), padL - 5, y + 4);
+    });
+    // X軸ラベル（間引いて表示）
+    var step = Math.ceil(dates.length / 7);
+    ctx.textAlign = "center";
+    dates.forEach(function (d, i) {
+      if (i % step !== 0 && i !== dates.length - 1) return;
+      var x = padL + (dates.length === 1 ? cw / 2 : cw * i / (dates.length - 1));
+      ctx.fillText(d.slice(5).replace("-", "/"), x, h - 8);
+    });
+    // 折れ線
+    EVENTS.forEach(function (ev, ei) {
+      ctx.strokeStyle = ev.color; ctx.fillStyle = ev.color; ctx.lineWidth = 2;
+      ctx.beginPath();
+      var started = false;
+      series[ei].forEach(function (v, di) {
+        if (v === null) { started = false; return; }
+        var x = padL + (dates.length === 1 ? cw / 2 : cw * di / (dates.length - 1));
+        var y = padT + ch * (1 - v / max);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      series[ei].forEach(function (v, di) {
+        if (v === null) return;
+        var x = padL + (dates.length === 1 ? cw / 2 : cw * di / (dates.length - 1));
+        var y = padT + ch * (1 - v / max);
+        ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+      });
+    });
+  }
+
+
+  function renderBars(canvasId, labels, values, color) {
+    var canvas = document.getElementById(canvasId);
+    var dpr = window.devicePixelRatio || 1;
+    var w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    var ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    var padL = 34, padR = 8, padT = 16, padB = 26;
+    var cw = w - padL - padR, ch = h - padT - padB;
+    var max = 1;
+    values.forEach(function (v) { if (v && v > max) max = v; });
+    ctx.font = "11px sans-serif"; ctx.fillStyle = "#7a6577";
+    (max <= 2 ? [0, 1] : [0, 0.5, 1]).forEach(function (f) {
+      var y = padT + ch * (1 - f);
+      ctx.strokeStyle = "#f3dbe6"; ctx.beginPath();
+      ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      ctx.textAlign = "right";
+      ctx.fillText(String(Math.round(max * f)), padL - 5, y + 4);
+    });
+    var slot = cw / values.length;
+    var bw = Math.min(slot * 0.65, 44);
+    values.forEach(function (v, i) {
+      var x = padL + slot * i + (slot - bw) / 2;
+      var bh = v ? ch * v / max : 0;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, padT + ch - bh, bw, bh);
+      ctx.fillStyle = "#7a6577"; ctx.textAlign = "center";
+      if (labels.length <= 12 || i % 2 === 0) {
+        ctx.fillText(labels[i], padL + slot * i + slot / 2, h - 8);
+      }
+      if (v) ctx.fillText(String(v), padL + slot * i + slot / 2, padT + ch - bh - 4);
+    });
+  }
+  var MILES = [1, 5, 10, 30, 50, 100, 300, 1000];
+  function loadExtra() {
+    var keys = [];
+    for (var d = 0; d < 7; d++) keys.push("open-wd-" + d);
+    for (var hh = 0; hh < 24; hh++) keys.push("open-h-" + String(hh).padStart(2, "0"));
+    MILES.forEach(function (m) { keys.push("cheki-mile-" + m); });
+    keys.push("total--cheki-items", "total--new-device");
+    // 累計系は毎回取り直す
+    keys.forEach(function (k) { delete cache[k]; });
+    return fetchMany(keys).then(function (vals) {
+      var wd = vals.slice(0, 7);           // 0=日曜
+      var hours = vals.slice(7, 31);
+      var miles = vals.slice(31, 31 + MILES.length);
+      var items = vals[31 + MILES.length];
+      var devices = vals[32 + MILES.length];
+      // 月曜始まりに並べ替え
+      var wdLabels = ["月", "火", "水", "木", "金", "土", "日"];
+      var wdVals = [wd[1], wd[2], wd[3], wd[4], wd[5], wd[6], wd[0]];
+      renderBars("chart-wd", wdLabels, wdVals.map(function (v) { return v || 0; }), "#8b7cf6");
+      renderBars("chart-h",
+        hours.map(function (_, i) { return i + "時"; }),
+        hours.map(function (v) { return v || 0; }), "#4db6ff");
+      renderBars("chart-mile",
+        MILES.map(function (m) { return m + "枚〜"; }),
+        miles.map(function (v) { return v || 0; }), "#e74c3c");
+      var avgEl = document.getElementById("cheki-avg");
+      if (items === null || devices === null) {
+        avgEl.textContent = "平均は取得できませんでした。再読み込みしてください。";
+      } else if (!devices) {
+        avgEl.textContent = "まだ集計データがありません（登録枚数 " + items + "枚）。";
+      } else {
+        avgEl.textContent = "平均 約" + (items / devices).toFixed(1) +
+          "枚／端末（登録枚数 " + items.toLocaleString() + "枚 ÷ 新規端末 " +
+          devices.toLocaleString() + "台）";
+      }
+    });
+  }
+
+  var lastDates = null, lastSeries = null;
+  function load() {
+    var status = document.getElementById("status");
+    status.textContent = "読み込み中…";
+    var dates = [];
+    for (var i = days - 1; i >= 0; i--) dates.push(jstDate(-i));
+    var totalKeys = EVENTS.map(function (ev) { return "total--" + ev.key; });
+    var dayKeys = [];
+    EVENTS.forEach(function (ev) {
+      dates.forEach(function (d) { dayKeys.push(ev.key + "--" + d); });
+    });
+    // 当日分と累計は毎回取り直す
+    var today = dates[dates.length - 1];
+    Object.keys(cache).forEach(function (k) {
+      if (k.indexOf(today) !== -1 || k.indexOf("total--") === 0) delete cache[k];
+    });
+    return fetchMany(totalKeys.concat(dayKeys)).then(function (vals) {
+      var totals = vals.slice(0, EVENTS.length);
+      var rest = vals.slice(EVENTS.length);
+      var series = EVENTS.map(function (ev, ei) {
+        return rest.slice(ei * dates.length, (ei + 1) * dates.length);
+      });
+      lastDates = dates; lastSeries = series;
+      renderTotals(totals);
+      renderLegend();
+      renderTable(dates, series);
+      renderChart(dates, series);
+      var failed = vals.filter(function (v) { return v === null; }).length;
+      status.textContent = "最終更新: " + new Date().toLocaleTimeString("ja-JP") +
+        (failed ? "（" + failed + "件は取得できず「—」表示。少し待って再読み込みしてください）" : "");
+    }).then(loadExtra);
+  }
+
+  document.querySelectorAll("[data-days]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      days = Number(btn.getAttribute("data-days"));
+      document.querySelectorAll("[data-days]").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      load();
+    });
+  });
+  document.getElementById("reload").addEventListener("click", load);
+  window.addEventListener("resize", function () {
+    if (lastDates) renderChart(lastDates, lastSeries);
+  });
+  load();
+})();
+</script>
+</body>
+</html>

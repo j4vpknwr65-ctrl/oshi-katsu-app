@@ -1,0 +1,1550 @@
+[
+  {
+    "name": "秋葉原Galaxy",
+    "area": "秋葉原",
+    "aliases": [
+      "Galaxy",
+      "ギャラクシー",
+      "Akihabara Galaxy",
+      "秋葉原ギャラクシー"
+    ]
+  },
+  {
+    "name": "秋葉原Venus",
+    "area": "秋葉原",
+    "aliases": [
+      "Venus",
+      "ヴィーナス",
+      "秋葉原ヴィーナス"
+    ]
+  },
+  {
+    "name": "秋葉原ZEST",
+    "area": "秋葉原",
+    "aliases": [
+      "ZEST",
+      "ゼスト",
+      "AKIHABARA ZEST"
+    ]
+  },
+  {
+    "name": "TwinBox AKIHABARA",
+    "area": "秋葉原",
+    "aliases": [
+      "ツインボックス",
+      "TwinBox",
+      "ツイボ",
+      "Twin Box AKIHABARA"
+    ]
+  },
+  {
+    "name": "TwinBox GARAGE",
+    "area": "秋葉原",
+    "aliases": [
+      "ツインボックスガレージ",
+      "ツイガレ",
+      "GARAGE",
+      "Twin Box GARAGE"
+    ]
+  },
+  {
+    "name": "AKIBAカルチャーズ劇場",
+    "area": "秋葉原",
+    "aliases": [
+      "カルチャーズ劇場",
+      "アキバカルチャーズ"
+    ]
+  },
+  {
+    "name": "秋葉原COSMICLAB",
+    "area": "秋葉原",
+    "aliases": [
+      "COSMICLAB",
+      "コズミックラボ"
+    ]
+  },
+  {
+    "name": "Akiba Stella Cube",
+    "area": "秋葉原",
+    "aliases": [
+      "ステラキューブ",
+      "Stella Cube"
+    ]
+  },
+  {
+    "name": "秋葉原シンフォニア",
+    "area": "秋葉原",
+    "aliases": [
+      "SinfoniA",
+      "シンフォニア"
+    ]
+  },
+  {
+    "name": "神田明神ホール",
+    "area": "神田",
+    "aliases": [
+      "明神ホール",
+      "かんだみょうじんホール"
+    ]
+  },
+  {
+    "name": "KANDA SQUARE HALL",
+    "area": "神田",
+    "aliases": [
+      "神田スクエアホール",
+      "カンダスクエア"
+    ]
+  },
+  {
+    "name": "日本橋三井ホール",
+    "area": "日本橋",
+    "aliases": [
+      "三井ホール",
+      "にほんばしみついホール"
+    ]
+  },
+  {
+    "name": "上野音横丁",
+    "area": "上野",
+    "aliases": [
+      "音横丁",
+      "おとよこ",
+      "OTOYOKO"
+    ]
+  },
+  {
+    "name": "SPACE UENO",
+    "area": "上野",
+    "aliases": [
+      "スペースウエノ"
+    ]
+  },
+  {
+    "name": "上野恩賜公園野外ステージ",
+    "area": "上野",
+    "aliases": [
+      "水上音楽堂",
+      "上野野外ステージ"
+    ]
+  },
+  {
+    "name": "浅草VAMPKIN",
+    "area": "浅草",
+    "aliases": [
+      "VAMPKIN",
+      "ヴァンプキン"
+    ]
+  },
+  {
+    "name": "浅草花劇場",
+    "area": "浅草",
+    "aliases": [
+      "花劇場",
+      "はなげきじょう"
+    ]
+  },
+  {
+    "name": "渋谷Milkyway",
+    "area": "渋谷",
+    "aliases": [
+      "Milkyway",
+      "ミルキーウェイ"
+    ]
+  },
+  {
+    "name": "Spotify O-nest",
+    "area": "渋谷",
+    "aliases": [
+      "O-nest",
+      "オーネスト",
+      "渋谷O-nest"
+    ]
+  },
+  {
+    "name": "Spotify O-Crest",
+    "area": "渋谷",
+    "aliases": [
+      "O-Crest",
+      "オークレスト",
+      "渋谷O-Crest"
+    ]
+  },
+  {
+    "name": "Spotify O-WEST",
+    "area": "渋谷",
+    "aliases": [
+      "O-WEST",
+      "オーウエスト",
+      "渋谷O-WEST"
+    ]
+  },
+  {
+    "name": "Spotify O-EAST",
+    "area": "渋谷",
+    "aliases": [
+      "O-EAST",
+      "オーイースト",
+      "渋谷O-EAST"
+    ]
+  },
+  {
+    "name": "SHIBUYA CYCLONE",
+    "area": "渋谷",
+    "aliases": [
+      "CYCLONE",
+      "サイクロン",
+      "渋谷CYCLONE"
+    ]
+  },
+  {
+    "name": "SHIBUYA DIVE",
+    "area": "渋谷",
+    "aliases": [
+      "DIVE",
+      "ダイブ",
+      "渋谷DIVE"
+    ]
+  },
+  {
+    "name": "SHIBUYA RING",
+    "area": "渋谷",
+    "aliases": [
+      "RING",
+      "リング",
+      "渋谷RING"
+    ]
+  },
+  {
+    "name": "渋谷近未来会館",
+    "area": "渋谷",
+    "aliases": [
+      "近未来会館",
+      "きんみらいかいかん"
+    ]
+  },
+  {
+    "name": "SHIBUYA VIDENT",
+    "area": "渋谷",
+    "aliases": [
+      "VIDENT",
+      "ヴィデント"
+    ]
+  },
+  {
+    "name": "渋谷DESEO",
+    "area": "渋谷",
+    "aliases": [
+      "DESEO",
+      "デセオ",
+      "Shibuya DESEO"
+    ]
+  },
+  {
+    "name": "渋谷duo MUSIC EXCHANGE",
+    "area": "渋谷",
+    "aliases": [
+      "duo",
+      "デュオ",
+      "duo MUSIC EXCHANGE"
+    ]
+  },
+  {
+    "name": "渋谷clubasia",
+    "area": "渋谷",
+    "aliases": [
+      "clubasia",
+      "クラブエイジア"
+    ]
+  },
+  {
+    "name": "渋谷CHELSEA HOTEL",
+    "area": "渋谷",
+    "aliases": [
+      "CHELSEA HOTEL",
+      "チェルシーホテル"
+    ]
+  },
+  {
+    "name": "SHIBUYA THE GAME",
+    "area": "渋谷",
+    "aliases": [
+      "THE GAME",
+      "ザゲーム",
+      "渋谷THE GAME"
+    ]
+  },
+  {
+    "name": "Veats Shibuya",
+    "area": "渋谷",
+    "aliases": [
+      "Veats",
+      "ヴィーツ渋谷"
+    ]
+  },
+  {
+    "name": "渋谷音楽堂",
+    "area": "渋谷",
+    "aliases": [
+      "音楽堂",
+      "おんがくどう"
+    ]
+  },
+  {
+    "name": "Shibuya eggman",
+    "area": "渋谷",
+    "aliases": [
+      "eggman",
+      "エッグマン",
+      "渋谷eggman"
+    ]
+  },
+  {
+    "name": "渋谷CLUB CRAWL",
+    "area": "渋谷",
+    "aliases": [
+      "CLUB CRAWL",
+      "クラブクロール"
+    ]
+  },
+  {
+    "name": "渋谷WWW X",
+    "area": "渋谷",
+    "aliases": [
+      "WWW X",
+      "ダブリューダブリューダブリューエックス"
+    ]
+  },
+  {
+    "name": "渋谷CLUB QUATTRO",
+    "area": "渋谷",
+    "aliases": [
+      "CLUB QUATTRO",
+      "クラブクアトロ",
+      "渋谷クアトロ"
+    ]
+  },
+  {
+    "name": "LINE CUBE SHIBUYA",
+    "area": "渋谷",
+    "aliases": [
+      "ラインキューブ渋谷",
+      "渋谷公会堂"
+    ]
+  },
+  {
+    "name": "SHIBUYA PLEASURE PLEASURE",
+    "area": "渋谷",
+    "aliases": [
+      "PLEASURE PLEASURE",
+      "プレジャープレジャー"
+    ]
+  },
+  {
+    "name": "恵比寿LIQUIDROOM",
+    "area": "恵比寿",
+    "aliases": [
+      "LIQUIDROOM",
+      "リキッドルーム"
+    ]
+  },
+  {
+    "name": "EBiS303",
+    "area": "恵比寿",
+    "aliases": [
+      "エビス303",
+      "EBiS 303"
+    ]
+  },
+  {
+    "name": "恵比寿CreAto",
+    "area": "恵比寿",
+    "aliases": [
+      "CreAto",
+      "クレアート"
+    ]
+  },
+  {
+    "name": "恵比寿ザ・ガーデンホール",
+    "area": "恵比寿",
+    "aliases": [
+      "ザ・ガーデンホール",
+      "ガーデンホール"
+    ]
+  },
+  {
+    "name": "代官山SPACE ODD",
+    "area": "代官山",
+    "aliases": [
+      "SPACE ODD",
+      "スペースオッド"
+    ]
+  },
+  {
+    "name": "代官山UNIT",
+    "area": "代官山",
+    "aliases": [
+      "UNIT",
+      "ユニット"
+    ]
+  },
+  {
+    "name": "原宿RUIDO",
+    "area": "原宿",
+    "aliases": [
+      "RUIDO",
+      "ルイード"
+    ]
+  },
+  {
+    "name": "表参道GROUND",
+    "area": "表参道",
+    "aliases": [
+      "GROUND",
+      "グラウンド"
+    ]
+  },
+  {
+    "name": "新宿ナインスパイス",
+    "area": "新宿",
+    "aliases": [
+      "NINE SPICES",
+      "ナインスパイス",
+      "9SPICES"
+    ]
+  },
+  {
+    "name": "新宿DHNoA",
+    "area": "新宿",
+    "aliases": [
+      "DHNoA",
+      "デノア"
+    ]
+  },
+  {
+    "name": "新宿MARZ",
+    "area": "新宿",
+    "aliases": [
+      "MARZ",
+      "マーズ"
+    ]
+  },
+  {
+    "name": "Zirco Tokyo",
+    "area": "新宿",
+    "aliases": [
+      "Zirco",
+      "ジルコ東京"
+    ]
+  },
+  {
+    "name": "新宿club SCIENCE",
+    "area": "新宿",
+    "aliases": [
+      "club SCIENCE",
+      "クラブサイエンス"
+    ]
+  },
+  {
+    "name": "新宿ANTIKNOCK",
+    "area": "新宿",
+    "aliases": [
+      "ANTIKNOCK",
+      "アンチノック"
+    ]
+  },
+  {
+    "name": "HOLIDAY SHINJUKU",
+    "area": "新宿",
+    "aliases": [
+      "ホリデー新宿",
+      "HOLIDAY"
+    ]
+  },
+  {
+    "name": "新宿HEIST",
+    "area": "新宿",
+    "aliases": [
+      "HEIST",
+      "ハイスト"
+    ]
+  },
+  {
+    "name": "新宿ReNY",
+    "area": "新宿",
+    "aliases": [
+      "ReNY",
+      "レニー"
+    ]
+  },
+  {
+    "name": "新宿WALLY",
+    "area": "新宿",
+    "aliases": [
+      "WALLY",
+      "ウォーリー"
+    ]
+  },
+  {
+    "name": "新宿LOFT",
+    "area": "新宿",
+    "aliases": [
+      "LOFT",
+      "ロフト"
+    ]
+  },
+  {
+    "name": "シアターマーキュリー新宿",
+    "area": "新宿",
+    "aliases": [
+      "シアターマーキュリー"
+    ]
+  },
+  {
+    "name": "Zepp Shinjuku (TOKYO)",
+    "area": "新宿",
+    "aliases": [
+      "Zepp Shinjuku",
+      "ゼップ新宿"
+    ]
+  },
+  {
+    "name": "池袋SOUND PEACE",
+    "area": "池袋",
+    "aliases": [
+      "SOUND PEACE",
+      "サウンドピース"
+    ]
+  },
+  {
+    "name": "池袋harevutai",
+    "area": "池袋",
+    "aliases": [
+      "harevutai",
+      "ハレブタイ"
+    ]
+  },
+  {
+    "name": "池袋Re:Voice",
+    "area": "池袋",
+    "aliases": [
+      "Re:Voice",
+      "リヴォイス"
+    ]
+  },
+  {
+    "name": "池袋BlackHole",
+    "area": "池袋",
+    "aliases": [
+      "BlackHole",
+      "ブラックホール"
+    ]
+  },
+  {
+    "name": "池袋Only You",
+    "area": "池袋",
+    "aliases": [
+      "Only You",
+      "オンリーユー"
+    ]
+  },
+  {
+    "name": "大塚Deepa",
+    "area": "大塚",
+    "aliases": [
+      "Deepa",
+      "ディーパ"
+    ]
+  },
+  {
+    "name": "大塚Live House Hearts+",
+    "area": "大塚",
+    "aliases": [
+      "Hearts+",
+      "ハーツプラス"
+    ]
+  },
+  {
+    "name": "大塚Hearts Next",
+    "area": "大塚",
+    "aliases": [
+      "Hearts Next",
+      "ハーツネクスト",
+      "OTSUKA Hearts Next"
+    ]
+  },
+  {
+    "name": "OtsukaFUTURE",
+    "area": "大塚",
+    "aliases": [
+      "FUTURE",
+      "フューチャー",
+      "大塚FUTURE"
+    ]
+  },
+  {
+    "name": "GOTANDA G+",
+    "area": "五反田",
+    "aliases": [
+      "G+",
+      "ジープラス",
+      "五反田G+"
+    ]
+  },
+  {
+    "name": "GOTANDA G2",
+    "area": "五反田",
+    "aliases": [
+      "G2",
+      "ジーツー",
+      "五反田G2"
+    ]
+  },
+  {
+    "name": "GOTANDA G3",
+    "area": "五反田",
+    "aliases": [
+      "G3",
+      "ジースリー",
+      "五反田G3"
+    ]
+  },
+  {
+    "name": "GOTANDA G4",
+    "area": "五反田",
+    "aliases": [
+      "G4",
+      "ジーフォー",
+      "五反田G4"
+    ]
+  },
+  {
+    "name": "GOTANDA G5",
+    "area": "五反田",
+    "aliases": [
+      "G5",
+      "ジーファイブ",
+      "五反田G5"
+    ]
+  },
+  {
+    "name": "GOTANDA G6",
+    "area": "五反田",
+    "aliases": [
+      "G6",
+      "ジーシックス",
+      "五反田G6"
+    ]
+  },
+  {
+    "name": "GOTANDA G7",
+    "area": "五反田",
+    "aliases": [
+      "G7",
+      "ジーセブン",
+      "五反田G7"
+    ]
+  },
+  {
+    "name": "BLAZE GOTANDA",
+    "area": "五反田",
+    "aliases": [
+      "ブレイズ五反田",
+      "LIVE LOUNGE BLAZE Gotanda"
+    ]
+  },
+  {
+    "name": "品川インターシティホール",
+    "area": "品川",
+    "aliases": [
+      "インターシティホール"
+    ]
+  },
+  {
+    "name": "品川プリンス ステラボール",
+    "area": "品川",
+    "aliases": [
+      "ステラボール",
+      "Stellar Ball"
+    ]
+  },
+  {
+    "name": "EX THEATER ROPPONGI",
+    "area": "六本木",
+    "aliases": [
+      "EXシアター六本木",
+      "イーエックスシアター"
+    ]
+  },
+  {
+    "name": "unravel tokyo",
+    "area": "六本木",
+    "aliases": [
+      "unravel",
+      "アンラベル東京"
+    ]
+  },
+  {
+    "name": "下北沢シャングリラ",
+    "area": "下北沢",
+    "aliases": [
+      "シャングリラ",
+      "Shangri-La"
+    ]
+  },
+  {
+    "name": "下北沢MOSAiC",
+    "area": "下北沢",
+    "aliases": [
+      "MOSAiC",
+      "モザイク"
+    ]
+  },
+  {
+    "name": "下北沢CLUB251",
+    "area": "下北沢",
+    "aliases": [
+      "CLUB251",
+      "クラブ251"
+    ]
+  },
+  {
+    "name": "下北沢ERA",
+    "area": "下北沢",
+    "aliases": [
+      "ERA",
+      "エラ"
+    ]
+  },
+  {
+    "name": "下北沢Flowers Loft",
+    "area": "下北沢",
+    "aliases": [
+      "Flowers Loft",
+      "フラワーズロフト"
+    ]
+  },
+  {
+    "name": "下北沢SHELTER",
+    "area": "下北沢",
+    "aliases": [
+      "SHELTER",
+      "シェルター"
+    ]
+  },
+  {
+    "name": "下北沢ADRIFT",
+    "area": "下北沢",
+    "aliases": [
+      "ADRIFT",
+      "アドリフト"
+    ]
+  },
+  {
+    "name": "下北沢ReG",
+    "area": "下北沢",
+    "aliases": [
+      "ReG",
+      "レッグ"
+    ]
+  },
+  {
+    "name": "高円寺HIGH",
+    "area": "高円寺",
+    "aliases": [
+      "HIGH",
+      "ハイ"
+    ]
+  },
+  {
+    "name": "新高円寺LOFT X",
+    "area": "高円寺",
+    "aliases": [
+      "LOFT X",
+      "ロフトエックス"
+    ]
+  },
+  {
+    "name": "吉祥寺CLUB SEATA",
+    "area": "吉祥寺",
+    "aliases": [
+      "CLUB SEATA",
+      "シータ"
+    ]
+  },
+  {
+    "name": "吉祥寺Planet K",
+    "area": "吉祥寺",
+    "aliases": [
+      "Planet K",
+      "プラネットK"
+    ]
+  },
+  {
+    "name": "白金高輪SELENE b2",
+    "area": "白金高輪",
+    "aliases": [
+      "SELENE b2",
+      "セレネ"
+    ]
+  },
+  {
+    "name": "Kanadevia Hall",
+    "area": "水道橋",
+    "aliases": [
+      "カナデビアホール"
+    ]
+  },
+  {
+    "name": "横浜1000CLUB",
+    "area": "横浜",
+    "aliases": [
+      "1000CLUB",
+      "サウザンドクラブ",
+      "センクラ"
+    ]
+  },
+  {
+    "name": "KT Zepp Yokohama",
+    "area": "横浜",
+    "aliases": [
+      "Zepp Yokohama",
+      "ゼップ横浜"
+    ]
+  },
+  {
+    "name": "横浜ランドマークホール",
+    "area": "横浜",
+    "aliases": [
+      "ランドマークホール"
+    ]
+  },
+  {
+    "name": "新横浜NEW SIDE BEACH!!",
+    "area": "新横浜",
+    "aliases": [
+      "NEW SIDE BEACH",
+      "ニューサイドビーチ"
+    ]
+  },
+  {
+    "name": "横浜ReNY beta",
+    "area": "横浜",
+    "aliases": [
+      "ReNY beta",
+      "レニーベータ"
+    ]
+  },
+  {
+    "name": "Yokohama Bay Hall",
+    "area": "横浜",
+    "aliases": [
+      "Bay Hall",
+      "ベイホール"
+    ]
+  },
+  {
+    "name": "川崎CLUB CITTA'",
+    "area": "川崎",
+    "aliases": [
+      "CLUB CITTA'",
+      "クラブチッタ"
+    ]
+  },
+  {
+    "name": "豊洲PIT",
+    "area": "豊洲",
+    "aliases": [
+      "PIT",
+      "ピット",
+      "TOYOSU PIT"
+    ]
+  },
+  {
+    "name": "東京ガーデンシアター",
+    "area": "有明",
+    "aliases": [
+      "ガーデンシアター",
+      "TOKYO GARDEN THEATER"
+    ]
+  },
+  {
+    "name": "Zepp Haneda (TOKYO)",
+    "area": "羽田",
+    "aliases": [
+      "Zepp Haneda",
+      "ゼップ羽田"
+    ]
+  },
+  {
+    "name": "Zepp DiverCity (TOKYO)",
+    "area": "お台場",
+    "aliases": [
+      "Zepp DiverCity",
+      "ゼップダイバーシティ"
+    ]
+  },
+  {
+    "name": "幕張メッセ",
+    "area": "幕張",
+    "aliases": [
+      "MAKUHARI MESSE"
+    ]
+  },
+  {
+    "name": "さいたまスーパーアリーナ",
+    "area": "さいたま新都心",
+    "aliases": [
+      "スーパーアリーナ",
+      "GMOアリーナさいたま",
+      "たまアリ"
+    ]
+  },
+  {
+    "name": "横浜アリーナ",
+    "area": "新横浜",
+    "aliases": [
+      "横アリ",
+      "YOKOHAMA ARENA"
+    ]
+  },
+  {
+    "name": "Kアリーナ横浜",
+    "area": "横浜",
+    "aliases": [
+      "Kアリーナ",
+      "K-Arena Yokohama"
+    ]
+  },
+  {
+    "name": "日本武道館",
+    "area": "九段下",
+    "aliases": [
+      "武道館",
+      "Nippon Budokan"
+    ]
+  },
+  {
+    "name": "東京ドーム",
+    "area": "水道橋",
+    "aliases": [
+      "TOKYO DOME"
+    ]
+  },
+  {
+    "name": "国立代々木競技場第一体育館",
+    "area": "原宿",
+    "aliases": [
+      "代々木第一体育館",
+      "代々木体育館"
+    ]
+  },
+  {
+    "name": "梅田BANGBOO",
+    "area": "梅田",
+    "aliases": [
+      "BANGBOO",
+      "バンブー"
+    ]
+  },
+  {
+    "name": "梅田amHALL",
+    "area": "梅田",
+    "aliases": [
+      "amHALL",
+      "アムホール"
+    ]
+  },
+  {
+    "name": "梅田BananaHall",
+    "area": "梅田",
+    "aliases": [
+      "BananaHall",
+      "バナナホール"
+    ]
+  },
+  {
+    "name": "梅田Zeela",
+    "area": "梅田",
+    "aliases": [
+      "Zeela",
+      "ジーラ"
+    ]
+  },
+  {
+    "name": "梅田CLUB QUATTRO",
+    "area": "梅田",
+    "aliases": [
+      "CLUB QUATTRO",
+      "梅田クアトロ"
+    ]
+  },
+  {
+    "name": "アメリカ村DROP",
+    "area": "心斎橋",
+    "aliases": [
+      "DROP",
+      "ドロップ"
+    ]
+  },
+  {
+    "name": "アメリカ村FANJ twice",
+    "area": "心斎橋",
+    "aliases": [
+      "FANJ twice",
+      "ファンジェートゥワイス"
+    ]
+  },
+  {
+    "name": "心斎橋VARON",
+    "area": "心斎橋",
+    "aliases": [
+      "VARON",
+      "バロン"
+    ]
+  },
+  {
+    "name": "アメリカ村BEYOND",
+    "area": "心斎橋",
+    "aliases": [
+      "BEYOND",
+      "ビヨンド"
+    ]
+  },
+  {
+    "name": "OSAKA RUIDO",
+    "area": "心斎橋",
+    "aliases": [
+      "RUIDO",
+      "大阪ルイード"
+    ]
+  },
+  {
+    "name": "心斎橋CLAPPER",
+    "area": "心斎橋",
+    "aliases": [
+      "CLAPPER",
+      "クラッパー"
+    ]
+  },
+  {
+    "name": "心斎橋SUNHALL",
+    "area": "心斎橋",
+    "aliases": [
+      "SUNHALL",
+      "サンホール"
+    ]
+  },
+  {
+    "name": "心斎橋Live House ANIMA",
+    "area": "心斎橋",
+    "aliases": [
+      "ANIMA",
+      "アニマ"
+    ]
+  },
+  {
+    "name": "心斎橋BIGCAT",
+    "area": "心斎橋",
+    "aliases": [
+      "BIGCAT",
+      "ビッグキャット"
+    ]
+  },
+  {
+    "name": "OSAKA MUSE",
+    "area": "心斎橋",
+    "aliases": [
+      "MUSE",
+      "大阪ミューズ"
+    ]
+  },
+  {
+    "name": "なんばHatch",
+    "area": "なんば",
+    "aliases": [
+      "Hatch",
+      "ハッチ"
+    ]
+  },
+  {
+    "name": "Zepp Namba (OSAKA)",
+    "area": "なんば",
+    "aliases": [
+      "Zepp Namba",
+      "ゼップなんば"
+    ]
+  },
+  {
+    "name": "Zepp Osaka Bayside",
+    "area": "大阪・桜島",
+    "aliases": [
+      "Zepp Osaka Bayside",
+      "ゼップ大阪ベイサイド"
+    ]
+  },
+  {
+    "name": "GORILLA HALL OSAKA",
+    "area": "大阪・住之江",
+    "aliases": [
+      "GORILLA HALL",
+      "ゴリラホール"
+    ]
+  },
+  {
+    "name": "阿倍野ROCKTOWN",
+    "area": "天王寺",
+    "aliases": [
+      "ROCKTOWN",
+      "ロックタウン"
+    ]
+  },
+  {
+    "name": "京セラドーム大阪",
+    "area": "大阪",
+    "aliases": [
+      "京セラドーム",
+      "KYOCERA DOME OSAKA"
+    ]
+  },
+  {
+    "name": "大阪城ホール",
+    "area": "大阪",
+    "aliases": [
+      "城ホール",
+      "Osaka-jo Hall"
+    ]
+  },
+  {
+    "name": "NAGOYA ReNY limited",
+    "area": "名古屋・栄",
+    "aliases": [
+      "ReNY limited",
+      "レニーリミテッド",
+      "名古屋ReNY"
+    ]
+  },
+  {
+    "name": "RAD HALL",
+    "area": "名古屋・大須",
+    "aliases": [
+      "ラッドホール"
+    ]
+  },
+  {
+    "name": "大須TOYS",
+    "area": "名古屋・大須",
+    "aliases": [
+      "TOYS",
+      "トイズ",
+      "大須Toys"
+    ]
+  },
+  {
+    "name": "名古屋Zephyr Hall",
+    "area": "名古屋・栄",
+    "aliases": [
+      "Zephyr Hall",
+      "ゼファーホール"
+    ]
+  },
+  {
+    "name": "名古屋SOUND SPACE DIVA",
+    "area": "名古屋・栄",
+    "aliases": [
+      "SOUND SPACE DIVA",
+      "ディーバ"
+    ]
+  },
+  {
+    "name": "SOUND SPACE DEEP",
+    "area": "名古屋・栄",
+    "aliases": [
+      "DEEP",
+      "ディープ"
+    ]
+  },
+  {
+    "name": "X-HALL -ZEN-",
+    "area": "名古屋・大須",
+    "aliases": [
+      "X-HALL",
+      "エックスホール",
+      "THEATER OSU"
+    ]
+  },
+  {
+    "name": "名古屋DIAMOND HALL",
+    "area": "名古屋・新栄",
+    "aliases": [
+      "DIAMOND HALL",
+      "ダイアモンドホール"
+    ]
+  },
+  {
+    "name": "名古屋CLUB QUATTRO",
+    "area": "名古屋",
+    "aliases": [
+      "CLUB QUATTRO",
+      "名古屋クアトロ"
+    ]
+  },
+  {
+    "name": "名古屋Electric Lady Land",
+    "area": "名古屋・大須",
+    "aliases": [
+      "Electric Lady Land",
+      "ELL",
+      "エレクトリックレディランド"
+    ]
+  },
+  {
+    "name": "名古屋ell.FITS ALL",
+    "area": "名古屋・大須",
+    "aliases": [
+      "ell.FITS ALL",
+      "エルフィッツオール"
+    ]
+  },
+  {
+    "name": "伏見LION THEATER",
+    "area": "名古屋・伏見",
+    "aliases": [
+      "LION THEATER",
+      "ライオンシアター"
+    ]
+  },
+  {
+    "name": "金山CLUB SARU",
+    "area": "名古屋・金山",
+    "aliases": [
+      "CLUB SARU",
+      "クラブサル"
+    ]
+  },
+  {
+    "name": "Zepp Nagoya",
+    "area": "名古屋",
+    "aliases": [
+      "ゼップ名古屋"
+    ]
+  },
+  {
+    "name": "日本ガイシホール",
+    "area": "名古屋",
+    "aliases": [
+      "ガイシホール",
+      "クロコくんホール"
+    ]
+  },
+  {
+    "name": "masurao fukuoka",
+    "area": "福岡・中洲",
+    "aliases": [
+      "masurao",
+      "マスラオ"
+    ]
+  },
+  {
+    "name": "福岡トヨタホール スカラエスパシオ",
+    "area": "福岡・天神",
+    "aliases": [
+      "スカラエスパシオ"
+    ]
+  },
+  {
+    "name": "福岡SUNHALO THEATER",
+    "area": "福岡・天神",
+    "aliases": [
+      "SUNHALO THEATER",
+      "サンハロ"
+    ]
+  },
+  {
+    "name": "福岡DRUM SON",
+    "area": "福岡・天神",
+    "aliases": [
+      "DRUM SON",
+      "ドラムソン"
+    ]
+  },
+  {
+    "name": "福岡DRUM Be-1",
+    "area": "福岡・天神",
+    "aliases": [
+      "DRUM Be-1",
+      "ドラムビーワン"
+    ]
+  },
+  {
+    "name": "福岡DRUM LOGOS",
+    "area": "福岡・天神",
+    "aliases": [
+      "DRUM LOGOS",
+      "ドラムロゴス"
+    ]
+  },
+  {
+    "name": "福岡LIVE HOUSE OP's",
+    "area": "福岡・天神",
+    "aliases": [
+      "OP's",
+      "オーピーズ"
+    ]
+  },
+  {
+    "name": "福岡The Voodoo Lounge",
+    "area": "福岡・天神",
+    "aliases": [
+      "Voodoo Lounge",
+      "ブードゥーラウンジ"
+    ]
+  },
+  {
+    "name": "福岡BEAT STATION",
+    "area": "福岡・薬院",
+    "aliases": [
+      "BEAT STATION",
+      "ビートステーション"
+    ]
+  },
+  {
+    "name": "Zepp Fukuoka",
+    "area": "福岡",
+    "aliases": [
+      "ゼップ福岡"
+    ]
+  },
+  {
+    "name": "マリンメッセ福岡",
+    "area": "福岡",
+    "aliases": [
+      "MARINE MESSE FUKUOKA"
+    ]
+  },
+  {
+    "name": "みずほPayPayドーム福岡",
+    "area": "福岡",
+    "aliases": [
+      "PayPayドーム",
+      "福岡ドーム"
+    ]
+  },
+  {
+    "name": "札幌SPiCE",
+    "area": "札幌",
+    "aliases": [
+      "SPiCE",
+      "スパイス"
+    ]
+  },
+  {
+    "name": "札幌cube garden",
+    "area": "札幌",
+    "aliases": [
+      "cube garden",
+      "キューブガーデン"
+    ]
+  },
+  {
+    "name": "札幌PENNY LANE24",
+    "area": "札幌",
+    "aliases": [
+      "PENNY LANE24",
+      "ペニーレーン24"
+    ]
+  },
+  {
+    "name": "札幌CLUB ANiMA",
+    "area": "札幌",
+    "aliases": [
+      "CLUB ANiMA",
+      "クラブアニマ"
+    ]
+  },
+  {
+    "name": "Zepp Sapporo",
+    "area": "札幌",
+    "aliases": [
+      "ゼップ札幌"
+    ]
+  },
+  {
+    "name": "仙台spaceZero",
+    "area": "仙台",
+    "aliases": [
+      "spaceZero",
+      "スペースゼロ"
+    ]
+  },
+  {
+    "name": "仙台darwin",
+    "area": "仙台",
+    "aliases": [
+      "darwin",
+      "ダーウィン"
+    ]
+  },
+  {
+    "name": "仙台Rensa",
+    "area": "仙台",
+    "aliases": [
+      "Rensa",
+      "レンサ"
+    ]
+  },
+  {
+    "name": "仙台MACANA",
+    "area": "仙台",
+    "aliases": [
+      "MACANA",
+      "マカナ"
+    ]
+  },
+  {
+    "name": "仙台PIT",
+    "area": "仙台",
+    "aliases": [
+      "PIT",
+      "仙台ピット"
+    ]
+  },
+  {
+    "name": "ゼビオアリーナ仙台",
+    "area": "仙台",
+    "aliases": [
+      "ゼビオアリーナ"
+    ]
+  },
+  {
+    "name": "KYOTO MUSE",
+    "area": "京都",
+    "aliases": [
+      "MUSE",
+      "京都ミューズ"
+    ]
+  },
+  {
+    "name": "京都KBSホール",
+    "area": "京都",
+    "aliases": [
+      "KBSホール"
+    ]
+  },
+  {
+    "name": "京都MOJO",
+    "area": "京都",
+    "aliases": [
+      "MOJO",
+      "モジョ"
+    ]
+  },
+  {
+    "name": "ロームシアター京都",
+    "area": "京都",
+    "aliases": [
+      "ROHM Theatre Kyoto"
+    ]
+  },
+  {
+    "name": "神戸Harbor Studio",
+    "area": "神戸",
+    "aliases": [
+      "Harbor Studio",
+      "ハーバースタジオ"
+    ]
+  },
+  {
+    "name": "神戸VARIT.",
+    "area": "神戸・三宮",
+    "aliases": [
+      "VARIT.",
+      "バリット"
+    ]
+  },
+  {
+    "name": "神戸 太陽と虎",
+    "area": "神戸・三宮",
+    "aliases": [
+      "太陽と虎",
+      "たいようととら",
+      "MUSIC ZOO KOBE 太陽と虎"
+    ]
+  },
+  {
+    "name": "GLION ARENA KOBE",
+    "area": "神戸",
+    "aliases": [
+      "ジーライオンアリーナ神戸"
+    ]
+  },
+  {
+    "name": "神戸ワールド記念ホール",
+    "area": "神戸",
+    "aliases": [
+      "ワールド記念ホール"
+    ]
+  },
+  {
+    "name": "神戸国際会館こくさいホール",
+    "area": "神戸・三宮",
+    "aliases": [
+      "こくさいホール",
+      "神戸国際会館"
+    ]
+  },
+  {
+    "name": "広島CLUB QUATTRO",
+    "area": "広島",
+    "aliases": [
+      "CLUB QUATTRO",
+      "広島クアトロ"
+    ]
+  },
+  {
+    "name": "広島グリーンアリーナ",
+    "area": "広島",
+    "aliases": [
+      "グリーンアリーナ"
+    ]
+  },
+  {
+    "name": "NIIGATA LOTS",
+    "area": "新潟",
+    "aliases": [
+      "LOTS",
+      "新潟ロッツ"
+    ]
+  },
+  {
+    "name": "岡山CRAZYMAMA KINGDOM",
+    "area": "岡山",
+    "aliases": [
+      "CRAZYMAMA KINGDOM",
+      "クレイジーママキングダム"
+    ]
+  },
+  {
+    "name": "熊本B.9 V1",
+    "area": "熊本",
+    "aliases": [
+      "B.9",
+      "ビーナイン"
+    ]
+  },
+  {
+    "name": "鹿児島CAPARVOホール",
+    "area": "鹿児島",
+    "aliases": [
+      "CAPARVO HALL",
+      "キャパルボホール"
+    ]
+  },
+  {
+    "name": "柏PALOOZA",
+    "area": "柏",
+    "aliases": [
+      "PALOOZA",
+      "パルーザ"
+    ]
+  }
+]

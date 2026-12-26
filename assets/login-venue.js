@@ -1,0 +1,369 @@
+/* 連続ログイン・スタンプ画面＋会場オートコンプリート（オーバーレイ）。
+   本体 assets/app.js の自動デイリー付与は無効化済みで、付与はここで
+   スタンプを押したときだけ行う。状態は IndexedDB store-v1 の
+   loginStamp に保存し、バックアップv3にも含まれる（本体側に継ぎ足し）。
+   日付境界は午前5時（5時前は前日扱い）、週は月曜5:00〜翌月曜4:59。
+   会場候補は assets/venues-data.json（実在確認済み191件）＋
+   過去に登録した会場。自由入力は従来どおり可能。 */
+(function () {
+  "use strict";
+  var POINTS = [10, 30, 50, 70, 90, 120, 200];
+  var WD = ["月", "火", "水", "木", "金", "土", "日"];
+
+  /* ---------- 日付（午前5時境界・日本時間） ---------- */
+  function boundaryDate(now) {
+    // JSTにして5時間引いた日付が「今日」
+    return new Date((now || Date.now()) + 32400000 - 18000000)
+      .toISOString().slice(0, 10);
+  }
+  function calendarJst(now) {
+    return new Date((now || Date.now()) + 32400000).toISOString().slice(0, 10);
+  }
+  function shiftDate(d, days) {
+    var t = Date.parse(d + "T00:00:00Z") + days * 86400000;
+    return new Date(t).toISOString().slice(0, 10);
+  }
+  function weekKeyOf(d) { // その週の月曜日
+    var dow = new Date(d + "T00:00:00Z").getUTCDay(); // 0=日
+    return shiftDate(d, -((dow + 6) % 7));
+  }
+  // 今日スタンプを押したらどうなるか（純粋関数・テスト用に公開）
+  function compute(state, today) {
+    var wk = weekKeyOf(today);
+    var last = state && state.lastDate;
+    var consecutive = last === shiftDate(today, -1);
+    var total = consecutive ? (Number(state.totalStreak) || 0) + 1 : 1;
+    var week;
+    if (state && state.weekKey === wk && consecutive) {
+      week = Math.min(7, (Number(state.weekStreak) || 0) + 1);
+    } else {
+      week = 1;
+    }
+    var pts = POINTS[week - 1];
+    var bonus = total % 100 === 0 ? 1000 : 0;
+    return { today: today, weekKey: wk, weekStreak: week,
+             totalStreak: total, points: pts, bonus: bonus };
+  }
+
+  /* ---------- IndexedDB ---------- */
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open("oshi-katsu-local", 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore("kv"); };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+  function loadStore() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var get = db.transaction("kv", "readonly").objectStore("kv").get("store-v1");
+        get.onsuccess = function () { resolve(get.result || null); };
+        get.onerror = function () { resolve(null); };
+      });
+    }).catch(function () { return null; });
+  }
+  function saveStore(store) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("kv", "readwrite");
+        tx.objectStore("kv").put(store, "store-v1");
+        tx.oncomplete = resolve;
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  /* ---------- スタンプ画面 ---------- */
+  var modalOpen = false;
+  function el(tag, css, text) {
+    var n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function showStamp(store, plan) {
+    if (modalOpen) return;
+    modalOpen = true;
+    var overlay = el("div",
+      "position:fixed;inset:0;z-index:120;background:rgba(58,36,56,.55);" +
+      "display:flex;align-items:center;justify-content:center;padding:20px;" +
+      "font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Noto Sans JP',sans-serif");
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-label", "ログインボーナスのスタンプカード");
+    var card = el("div",
+      "background:#fffafc;border-radius:28px;padding:24px 20px;width:100%;" +
+      "max-width:380px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.25);" +
+      "color:#3a2438;box-sizing:border-box");
+    card.appendChild(el("p", "margin:0;font-size:13px;font-weight:800;color:#ff4d8d",
+      "ログインボーナス"));
+    card.appendChild(el("h2", "margin:4px 0 2px;font-size:21px;font-weight:900",
+      "スタンプカード"));
+    card.appendChild(el("p", "margin:0 0 16px;font-size:12px;font-weight:700;color:#7a6577;line-height:1.6",
+      "連続" + plan.totalStreak + "日目 ・ 今週" + plan.weekStreak + "日目" +
+      "（毎週月曜午前5時にリセット）"));
+    var grid = el("div",
+      "display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:18px");
+    var cells = [];
+    for (var i = 0; i < 7; i++) {
+      var cell = el("div", "display:flex;flex-direction:column;align-items:center;gap:4px");
+      var done = i < plan.weekStreak - 1;
+      var isToday = i === plan.weekStreak - 1;
+      var circle = el("div",
+        "width:100%;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;" +
+        "justify-content:center;font-size:17px;font-weight:900;box-sizing:border-box;" +
+        (done
+          ? "background:#ff4d8d;color:#fff;border:2px solid #ff4d8d"
+          : isToday
+            ? "background:#fff0f5;color:#ff4d8d;border:2px dashed #ff4d8d"
+            : "background:#fff;color:#c9b3c4;border:2px solid #f3dbe6"),
+        done ? "✓" : String(i + 1));
+      circle.setAttribute("aria-label",
+        (i + 1) + "日目 " + POINTS[i] + "pt" + (done ? " 済み" : isToday ? " 今日" : ""));
+      cell.appendChild(circle);
+      cell.appendChild(el("span",
+        "font-size:10px;font-weight:800;color:" + (isToday ? "#e0336f" : "#7a6577"),
+        POINTS[i] + "pt"));
+      grid.appendChild(cell);
+      cells.push(circle);
+    }
+    card.appendChild(grid);
+    if (plan.bonus) {
+      card.appendChild(el("p",
+        "margin:0 0 12px;font-size:14px;font-weight:900;color:#e0336f",
+        "連続" + plan.totalStreak + "日達成！ ボーナス +1000pt"));
+    }
+    var btn = el("button",
+      "width:100%;border:0;cursor:pointer;border-radius:999px;padding:15px;" +
+      "background:#ff4d8d;color:#fff;font-size:16px;font-weight:900;" +
+      "box-shadow:0 8px 20px rgba(255,77,141,.4)",
+      "スタンプを押して +" + (plan.points + plan.bonus) + "pt");
+    btn.setAttribute("aria-label", "スタンプを押してポイントを受け取る");
+    var msg = el("p", "margin:10px 0 0;font-size:13px;font-weight:800;color:#e0336f;min-height:18px", "");
+    card.appendChild(btn);
+    card.appendChild(msg);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    var pressed = false;
+    btn.addEventListener("click", function () {
+      if (pressed) return;
+      pressed = true;
+      btn.disabled = true;
+      // スタンプが押される演出
+      var c = cells[plan.weekStreak - 1];
+      c.textContent = "✓";
+      c.style.background = "#ff4d8d";
+      c.style.color = "#fff";
+      c.style.border = "2px solid #ff4d8d";
+      c.style.transform = "scale(1.45) rotate(-10deg)";
+      c.style.transition = "transform .18s ease-out";
+      requestAnimationFrame(function () {
+        c.style.transform = "scale(1) rotate(0deg)";
+      });
+      loadStore().then(function (fresh) {
+        var s = fresh || store;
+        if (!s || typeof s.points !== "number") throw new Error("no store");
+        if (s.loginStamp && s.loginStamp.lastDate === plan.today) {
+          msg.textContent = "今日の分は受け取り済みだよ";
+          setTimeout(close, 900);
+          return;
+        }
+        s.points += plan.points + plan.bonus;
+        s.pointsLedger = Array.isArray(s.pointsLedger) ? s.pointsLedger : [];
+        s.pointsLedger.push({ source: "login", amount: plan.points, date: plan.today });
+        if (plan.bonus) {
+          s.pointsLedger.push({ source: "login100", amount: plan.bonus, date: plan.today });
+        }
+        s.loginStamp = { lastDate: plan.today, weekKey: plan.weekKey,
+          weekStreak: plan.weekStreak, totalStreak: plan.totalStreak };
+        s.lastDailyDate = calendarJst();
+        return saveStore(s).then(function () {
+          msg.textContent = "+" + (plan.points + plan.bonus) + "pt 受け取ったよ！";
+          btn.textContent = "受け取り完了";
+          setTimeout(function () { close(); location.reload(); }, 1000);
+        });
+      }).catch(function () {
+        pressed = false;
+        btn.disabled = false;
+        msg.textContent = "うまく保存できなかった。もう一度押してね";
+      });
+    });
+    function close() {
+      modalOpen = false;
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+  }
+
+  function maybeShowStamp(attempt) {
+    attempt = attempt || 0;
+    // 初回のベータ版案内が出ている間は重ねない（閉じたら出す）
+    if (document.querySelector('[role="dialog"][aria-label="ベータ版の案内"]')) {
+      if (attempt < 80) setTimeout(function () { maybeShowStamp(attempt + 1); }, 700);
+      return;
+    }
+    loadStore().then(function (store) {
+      if (!store || typeof store.points !== "number") {
+        if (attempt < 10) setTimeout(function () { maybeShowStamp(attempt + 1); }, 700);
+        return;
+      }
+      var today = boundaryDate();
+      var st = store.loginStamp;
+      if (st && st.lastDate === today) return; // 今日は押済み
+      // 旧仕様（自動+10pt）で今日すでに受け取っている場合は二重付与しない。
+      // 旧 lastDailyDate は暦日基準。境界日以降なら今日分は済みとみなす。
+      if (!st && store.lastDailyDate && store.lastDailyDate >= today) return;
+      showStamp(store, compute(st, today));
+    });
+  }
+
+  /* ---------- 会場オートコンプリート ---------- */
+  var venues = null, pastVenues = [];
+  function norm(s) {
+    return String(s || "").toLowerCase()
+      .replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (c) {
+        return String.fromCharCode(c.charCodeAt(0) - 0xfee0);
+      })
+      .replace(/[ァ-ヶ]/g, function (c) {
+        return String.fromCharCode(c.charCodeAt(0) - 0x60);
+      })
+      .replace(/[\s　・\-_／/]/g, "");
+  }
+  function loadVenues() {
+    if (venues) return Promise.resolve(venues);
+    return fetch("assets/venues-data.json").then(function (r) {
+      return r.ok ? r.json() : [];
+    }).catch(function () { return []; }).then(function (list) {
+      venues = Array.isArray(list) ? list : [];
+      return loadStore().then(function (store) {
+        var seen = {};
+        pastVenues = [];
+        if (store) {
+          (store.media || []).concat(store.plans || []).forEach(function (m) {
+            var v = m && typeof m.venue === "string" ? m.venue.trim() : "";
+            if (v && !seen[v]) { seen[v] = 1; pastVenues.push(v); }
+          });
+        }
+        return venues;
+      });
+    });
+  }
+  function searchVenues(q) {
+    var nq = norm(q);
+    if (!nq) return [];
+    var out = [];
+    pastVenues.forEach(function (v) {
+      if (norm(v).indexOf(nq) >= 0) out.push({ name: v, area: "過去の登録", rank: 0 });
+    });
+    (venues || []).forEach(function (v) {
+      var keys = [v.name, v.area].concat(v.aliases || []);
+      var rank = -1;
+      for (var i = 0; i < keys.length; i++) {
+        var nk = norm(keys[i]);
+        if (nk.indexOf(nq) === 0) { rank = 1; break; }
+        if (nk.indexOf(nq) > 0 && rank < 0) rank = 2;
+      }
+      if (rank >= 0 && !out.some(function (o) { return o.name === v.name; })) {
+        out.push({ name: v.name, area: v.area, rank: rank });
+      }
+    });
+    out.sort(function (a, b) { return a.rank - b.rank; });
+    return out.slice(0, 8);
+  }
+
+  var dropdown = null, activeInput = null;
+  function hideDropdown() {
+    if (dropdown && dropdown.parentNode) dropdown.parentNode.removeChild(dropdown);
+    dropdown = null; activeInput = null;
+  }
+  function showDropdown(input) {
+    var results = searchVenues(input.value);
+    hideDropdown();
+    if (!results.length) return;
+    activeInput = input;
+    dropdown = el("div",
+      "position:fixed;z-index:110;background:#fff;border:1px solid #f3dbe6;" +
+      "border-radius:16px;box-shadow:0 12px 32px rgba(58,36,56,.18);overflow:hidden;" +
+      "font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Noto Sans JP',sans-serif");
+    dropdown.setAttribute("role", "listbox");
+    dropdown.setAttribute("aria-label", "会場の候補");
+    results.forEach(function (r) {
+      var item = el("button",
+        "display:flex;justify-content:space-between;align-items:center;gap:10px;" +
+        "width:100%;text-align:left;border:0;background:#fff;cursor:pointer;" +
+        "padding:12px 14px;font-size:15px;font-weight:700;color:#3a2438;box-sizing:border-box");
+      item.type = "button";
+      item.setAttribute("role", "option");
+      var name = el("span", "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", r.name);
+      var area = el("span",
+        "flex-shrink:0;font-size:11px;font-weight:800;color:#e0336f;background:#fff0f5;" +
+        "border-radius:999px;padding:2px 8px", r.area);
+      item.appendChild(name); item.appendChild(area);
+      item.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        var setter = Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype, "value").set;
+        setter.call(input, r.name);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        hideDropdown();
+        input.focus();
+      });
+      dropdown.appendChild(item);
+    });
+    document.body.appendChild(dropdown);
+    positionDropdown();
+  }
+  function positionDropdown() {
+    if (!dropdown || !activeInput) return;
+    var rect = activeInput.getBoundingClientRect();
+    dropdown.style.left = rect.left + "px";
+    dropdown.style.top = (rect.bottom + 6) + "px";
+    dropdown.style.width = rect.width + "px";
+  }
+  function isVenueInput(t) {
+    if (!t || t.tagName !== "INPUT") return false;
+    var label = t.getAttribute("aria-label") || "";
+    var ph = t.getAttribute("placeholder") || "";
+    return label === "会場" || label === "分け先の会場" || ph.indexOf("Galaxy") >= 0;
+  }
+  document.addEventListener("input", function (e) {
+    if (!isVenueInput(e.target)) return;
+    var input = e.target;
+    loadVenues().then(function () {
+      if (document.activeElement === input) showDropdown(input);
+    });
+  }, true);
+  document.addEventListener("focusin", function (e) {
+    if (isVenueInput(e.target) && e.target.value) {
+      var input = e.target;
+      loadVenues().then(function () {
+        if (document.activeElement === input) showDropdown(input);
+      });
+    }
+  }, true);
+  document.addEventListener("focusout", function (e) {
+    if (isVenueInput(e.target)) setTimeout(hideDropdown, 150);
+  }, true);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") hideDropdown();
+  }, true);
+  window.addEventListener("scroll", positionDropdown, true);
+  window.addEventListener("resize", positionDropdown);
+
+  window.__oshiLoginVenue = {
+    compute: compute, boundaryDate: boundaryDate, weekKeyOf: weekKeyOf,
+    searchVenues: searchVenues, loadVenues: loadVenues,
+    showStampForTest: function (state, today) {
+      showStamp({ points: 0 }, compute(state, today || boundaryDate()));
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () {
+      setTimeout(maybeShowStamp, 900);
+    });
+  } else {
+    setTimeout(maybeShowStamp, 900);
+  }
+})();
