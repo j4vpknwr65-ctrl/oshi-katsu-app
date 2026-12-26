@@ -205,6 +205,10 @@
       icon: "🙏", title: "カード背景の不具合の\nお詫び 500pt",
       body: "ガチャカードの背景が統一されておらず、見づらいカードがありました。ごめんなさい。背景を統一しましたので、お詫びとして500ptを進呈します。",
       aria: "カード背景の不具合のお詫びのお知らせ", btnAria: "お詫びの500ポイントを受け取る" },
+    { lsKey: "oshi-apology-v27-done", flag: "apologyBonusV27Claimed", source: "apology-v27",
+      icon: "🙏", title: "カード表示の不具合の\nお詫び 500pt",
+      body: "ガチャカードの背景や大きさが統一されておらず、見づらいカードがありました。ごめんなさい。透明化からやり直して修正しましたので、お詫びとして500ptを進呈します。",
+      aria: "カード表示の不具合のお詫びのお知らせ", btnAria: "お詫びの500ポイントを受け取る" },
   ];
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
