@@ -195,6 +195,118 @@
     }
   }
 
+  /* ---------- テスト版更新記念 500pt（既存ユーザーに1回だけ） ---------- */
+  var UPDATE_LS_KEY = "oshi-update-v25-done";
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  // 更新前から使っていた端末か。招待ボーナスだけの新規は対象外。
+  function isExistingUser(store) {
+    if (!store) return false;
+    var arr = function (v) { return Array.isArray(v) && v.length > 0; };
+    if (arr(store.oshi) || arr(store.media) || arr(store.plans) ||
+        arr(store.todos) || arr(store.talkMemos) || arr(store.owned)) return true;
+    if (Number(store.chekiRegisteredTotal) > 0 || Number(store.userExp) > 0) return true;
+    if (store.lastDailyDate || store.loginStamp) return true;
+    var ledger = Array.isArray(store.pointsLedger) ? store.pointsLedger : [];
+    if (ledger.some(function (l) { return l && l.source !== "invite"; })) return true;
+    if (!store.inviteBonusClaimed && Number(store.points) !== 0) return true;
+    if (lsGet("oshi-ticket-deadlines-v1") || lsGet("oshi-cheki-backup-meta")) return true;
+    return false;
+  }
+  function showUpdateBonus() {
+    if (modalOpen) return;
+    modalOpen = true;
+    var overlay = el("div",
+      "position:fixed;inset:0;z-index:121;background:rgba(58,36,56,.55);" +
+      "display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;" +
+      "font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Noto Sans JP',sans-serif");
+    overlay.id = "oshi-update-bonus-modal";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "アップデート記念プレゼントのお知らせ");
+    var card = el("div",
+      "background:#fffafc;border-radius:28px;padding:26px 20px;width:100%;" +
+      "max-width:380px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.25);" +
+      "color:#3a2438;box-sizing:border-box");
+    card.appendChild(el("div", "font-size:44px;line-height:1", "🎁"));
+    card.appendChild(el("h2", "margin:10px 0 0;font-size:20px;font-weight:900;line-height:1.5;white-space:pre-line",
+      "アップデート記念\n500ptプレゼント"));
+    card.appendChild(el("p",
+      "margin:10px 0 0;font-size:14px;font-weight:700;line-height:1.8;color:#7a6577",
+      "テスト版の更新にあわせて、いつも使ってくれているみなさんへ500ptを進呈します。ガチャ10連1回分です。"));
+    var btn = el("button",
+      "margin-top:18px;width:100%;border:0;cursor:pointer;border-radius:999px;padding:15px;" +
+      "background:#ff4d8d;color:#fff;font-size:16px;font-weight:900;min-height:52px;" +
+      "box-shadow:0 8px 20px rgba(255,77,141,.4)", "500ptを受け取る");
+    btn.type = "button";
+    btn.setAttribute("aria-label", "アップデート記念の500ポイントを受け取る");
+    var msg = el("p", "margin:10px 0 0;font-size:13px;font-weight:800;color:#e0336f;min-height:18px", "");
+    card.appendChild(btn);
+    card.appendChild(msg);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    var pressed = false;
+    btn.addEventListener("click", function () {
+      if (pressed) return;
+      pressed = true;
+      btn.disabled = true;
+      loadStore().then(function (s) {
+        if (!s || typeof s.points !== "number") throw new Error("no store");
+        if (s.updateBonusV25Claimed || lsGet(UPDATE_LS_KEY)) {
+          msg.textContent = "受け取り済みだよ";
+          setTimeout(function () { close(); maybeShowStamp(0); }, 800);
+          return;
+        }
+        s.points += 500;
+        s.pointsLedger = Array.isArray(s.pointsLedger) ? s.pointsLedger : [];
+        s.pointsLedger.push({ source: "update-v25", amount: 500, date: boundaryDate() });
+        s.updateBonusV25Claimed = true;
+        return saveStore(s).then(function () {
+          lsSet(UPDATE_LS_KEY, "granted");
+          msg.textContent = "+500pt 受け取ったよ！";
+          btn.textContent = "受け取り完了";
+          setTimeout(function () { close(); location.reload(); }, 1000);
+        });
+      }).catch(function () {
+        pressed = false;
+        btn.disabled = false;
+        msg.textContent = "うまく保存できなかった。もう一度押してね";
+      });
+    });
+    function close() {
+      modalOpen = false;
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+  }
+  function maybeShowUpdateBonus(attempt) {
+    attempt = attempt || 0;
+    if (lsGet(UPDATE_LS_KEY)) { maybeShowStamp(0); return; }
+    // ベータ案内・招待特典のお知らせと重ねない
+    if (document.querySelector('[role="dialog"][aria-label="ベータ版の案内"]') ||
+        document.getElementById("oshi-invite-bonus-modal")) {
+      if (attempt < 80) setTimeout(function () { maybeShowUpdateBonus(attempt + 1); }, 700);
+      return;
+    }
+    loadStore().then(function (store) {
+      if (!store || typeof store.points !== "number") {
+        if (attempt < 10) setTimeout(function () { maybeShowUpdateBonus(attempt + 1); }, 700);
+        return;
+      }
+      if (store.updateBonusV25Claimed) {
+        lsSet(UPDATE_LS_KEY, "granted");
+        maybeShowStamp(0);
+        return;
+      }
+      if (!isExistingUser(store)) {
+        // 新規ユーザーは対象外。以後データが増えても付与しないよう記録だけ残す
+        lsSet(UPDATE_LS_KEY, "new");
+        maybeShowStamp(0);
+        return;
+      }
+      showUpdateBonus();
+    });
+  }
+
   function maybeShowStamp(attempt) {
     attempt = attempt || 0;
     // 初回のベータ版案内が出ている間は重ねない（閉じたら出す）
@@ -353,7 +465,7 @@
 
   window.__oshiLoginVenue = {
     compute: compute, boundaryDate: boundaryDate, weekKeyOf: weekKeyOf,
-    searchVenues: searchVenues, loadVenues: loadVenues,
+    searchVenues: searchVenues, loadVenues: loadVenues, isExistingUser: isExistingUser,
     showStampForTest: function (state, today) {
       showStamp({ points: 0 }, compute(state, today || boundaryDate()));
     }
@@ -361,9 +473,9 @@
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {
-      setTimeout(maybeShowStamp, 900);
+      setTimeout(maybeShowUpdateBonus, 900);
     });
   } else {
-    setTimeout(maybeShowStamp, 900);
+    setTimeout(maybeShowUpdateBonus, 900);
   }
 })();
