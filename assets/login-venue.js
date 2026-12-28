@@ -41,8 +41,12 @@
     }
     var pts = POINTS[week - 1];
     var bonus = total % 100 === 0 ? 1000 : 0;
+    // 昨日も押していて週だけ切り替わった場合（日曜→月曜など）。
+    // 週内は1日目に戻るが通算連続は途切れていないことを表示で伝える。
+    var weekReset = !!(consecutive && state && state.weekKey && state.weekKey !== wk);
     return { today: today, weekKey: wk, weekStreak: week,
-             totalStreak: total, points: pts, bonus: bonus };
+             totalStreak: total, points: pts, bonus: bonus,
+             consecutive: consecutive, weekReset: weekReset };
   }
 
   /* ---------- IndexedDB ---------- */
@@ -99,9 +103,24 @@
       "ログインボーナス"));
     card.appendChild(el("h2", "margin:4px 0 2px;font-size:21px;font-weight:900",
       "スタンプカード"));
-    card.appendChild(el("p", "margin:0 0 16px;font-size:12px;font-weight:700;color:#7a6577;line-height:1.6",
-      "連続" + plan.totalStreak + "日目 ・ 今週" + plan.weekStreak + "日目" +
-      "（毎週月曜午前5時にリセット）"));
+    // 通算連続を主役に大きく出し、週内スタンプはその下に置く。
+    // 「今週1日目」だけが目立つと、昨日も使った人にはリセットされた
+    // ように見えてしまうため。
+    card.appendChild(el("p", "margin:6px 0 0;font-size:20px;font-weight:900;color:#e0336f;line-height:1.35",
+      plan.totalStreak > 1
+        ? "通算 " + plan.totalStreak + "日連続！"
+        : "今日から連続スタート！"));
+    card.appendChild(el("p", "margin:2px 0 0;font-size:14px;font-weight:800;color:#3a2438",
+      "今週のスタンプ " + plan.weekStreak + "日目"));
+    if (plan.weekReset) {
+      card.appendChild(el("p",
+        "margin:8px 0 0;padding:9px 12px;border-radius:14px;background:#fff0f5;" +
+        "font-size:12px;font-weight:700;color:#7a4a63;line-height:1.6",
+        "月曜になったので今週のスタンプは1日目に戻ったよ。" +
+        "連続記録は途切れてないよ（通算" + plan.totalStreak + "日連続中）。"));
+    }
+    card.appendChild(el("p", "margin:6px 0 16px;font-size:11px;font-weight:700;color:#a58aa0;line-height:1.6",
+      "今週のスタンプは毎週月曜午前5時にリセット。通算連続は毎日押すと伸びるよ。"));
     var grid = el("div",
       "display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:18px");
     var cells = [];
