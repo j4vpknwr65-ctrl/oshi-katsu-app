@@ -174,8 +174,10 @@
     });
   }
   // チェキ風の白フチフレームで1枚描く（中心 cx,cy・幅 w・回転 rot）。
+  // 横向きチェキは横長のフレームにして、左右が切り取られないようにする。
   function drawChekiFrame(ctx, img, cx, cy, w, rot) {
-    var h = w * 1.24, pad = w * 0.07;
+    var landscape = img.naturalWidth > img.naturalHeight * 1.02;
+    var h = landscape ? w * 0.78 : w * 1.24, pad = w * 0.07;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(rot);

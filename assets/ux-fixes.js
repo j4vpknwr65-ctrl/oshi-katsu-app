@@ -11,6 +11,8 @@
    - 別タブでデータが更新されたら再読み込みを促す（後勝ち上書き防止）
    - LINE／X／TikTok等のアプリ内ブラウザで開いたら警告する
    - 読み込みに失敗して固まったら案内を出す
+   - 横向きチェキ・写真・動画を横枠で大きく表示する（一覧は2カラム分、
+     詳細・プレビューは枠を横長に広げる。登録済みデータにも効く表示側修正）
    Reactが管理するノードは移動しない（隠す・付け足すだけ）ことで、
    再描画や画面遷移で壊れないようにしている。
    MutationObserver は差分チェック付きで、同じ状態では何も書かない。 */
@@ -714,7 +716,119 @@
   setInterval(function () {
     try { renderLoadFailure(); } catch (e) {}
     try { renderInAppWarning(); } catch (e) {}
+    try { renderLandscapeCheki(); } catch (e) {}
   }, 3000);
+
+  /* ---------- 13. 横向きチェキ・写真・動画の横枠表示 ---------- */
+  // 本体はチェキを縦枠（54/86）・写真を3/4の枠に contain 表示するため、
+  // 横向き画像は上下に大きな余白ができて小さく見える。画像の実寸を見て
+  // 横向きのものだけ枠を横長にする。一覧グリッドでは2カラム分を占める
+  // 横長カードにし、詳細モーダル・プレビューでは枠自体を広げる。
+  // 縦向き・正方形は従来どおり（何もしない）。表示側だけの修正なので
+  // 登録済みの横チェキにもそのまま効く。
+  function clearLandscape(media) {
+    var a = media.__landscapeApplied;
+    if (!a) return;
+    a.forEach(function (pair) { pair[0].style[pair[1]] = ""; });
+    media.__landscapeApplied = null;
+  }
+  function setLandscape(media, pairs) {
+    clearLandscape(media);
+    pairs.forEach(function (pair) { pair[0].style[pair[1]] = pair[2]; });
+    media.__landscapeApplied = pairs.map(function (pair) {
+      return [pair[0], pair[1]];
+    });
+  }
+  function hasClass(node, name) {
+    return !!(node && node.classList && node.classList.contains(name));
+  }
+  function isGrid(node) {
+    return hasClass(node, "grid");
+  }
+  function fixLandscapeMedia(media) {
+    var w = media.naturalWidth || media.videoWidth || 0;
+    var h = media.naturalHeight || media.videoHeight || 0;
+    if (!w || !h) {
+      // まだ読み込めていない。読み込めたら再スキャンする（1回だけ登録）。
+      if (!media.__landscapeWait) {
+        media.__landscapeWait = true;
+        var retry = function () { schedule(); };
+        media.addEventListener("load", retry);
+        media.addEventListener("loadedmetadata", retry);
+      }
+      return;
+    }
+    var ratio = w / h;
+    if (ratio <= 1.02) { clearLandscape(media); return; }
+    var aspect = ratio.toFixed(3) + " / 1";
+    var parent = media.parentElement;
+    var btn = media.closest ? media.closest("button") : null;
+
+    // 一覧グリッドのカード（画像は縦枠spanの中）：
+    // 横向きは2カラム分の横長カードにする。少しだけ横長のものは
+    // 1カラムのまま枠の比率だけ合わせて余白を消す。
+    if (parent && parent.tagName === "SPAN" &&
+        (hasClass(parent, "aspect-[54/86]") || hasClass(parent, "aspect-[3/4]")) &&
+        btn && isGrid(btn.parentElement)) {
+      var pairs = [[parent, "aspectRatio", aspect]];
+      if (ratio > 1.15) {
+        pairs.push([btn, "gridColumn", "span 2"]);
+        pairs.push([btn, "alignSelf", "start"]);
+        // 横長カードで空いたマスに次のカードを詰める（同じ日の並び内のみ）。
+        btn.parentElement.style.gridAutoFlow = "dense";
+      }
+      setLandscape(media, pairs);
+      return;
+    }
+
+    // 画像自体に縦枠が付いているもの（contain表示のみ。coverのアイコン等は除く）。
+    var framed = hasClass(media, "aspect-[54/86]") ||
+      (hasClass(media, "aspect-[3/4]") && hasClass(media, "object-contain"));
+    if (!framed) { clearLandscape(media); return; }
+
+    // 詳細モーダル：枠の最大幅を広げて横長に表示する。
+    var alt = media.getAttribute("alt") || "";
+    if ((alt === "チェキの表面" || alt === "チェキの裏面") && parent) {
+      setLandscape(media, [
+        [parent, "maxWidth", "100%"],
+        [media, "aspectRatio", aspect]
+      ]);
+      return;
+    }
+    // グリッド内の選択ボタン（フレーム一括適用・登録候補など）：2カラム分。
+    if (btn && isGrid(btn.parentElement) && ratio > 1.15) {
+      btn.parentElement.style.gridAutoFlow = "dense";
+      setLandscape(media, [
+        [btn, "gridColumn", "span 2"],
+        [btn, "alignSelf", "start"],
+        [media, "aspectRatio", aspect]
+      ]);
+      return;
+    }
+    // 小さいプレビュー枠（おみくじ・フレーム設定・話したいこと等）：
+    // 枠自体を横に広げる。
+    var holder = null;
+    var node = parent;
+    for (var i = 0; i < 3 && node; i++) {
+      if (hasClass(node, "w-20") || hasClass(node, "w-24")) { holder = node; break; }
+      node = node.parentElement;
+    }
+    if (holder) {
+      setLandscape(media, [
+        [holder, "width", hasClass(holder, "w-20") ? "150px" : "170px"],
+        [media, "aspectRatio", aspect]
+      ]);
+      return;
+    }
+    // それ以外は枠の比率だけ合わせて余白を消す。
+    setLandscape(media, [[media, "aspectRatio", aspect]]);
+  }
+  function renderLandscapeCheki() {
+    var list = document.querySelectorAll("img, video");
+    for (var i = 0; i < list.length; i++) {
+      try { fixLandscapeMedia(list[i]); } catch (e) {}
+    }
+  }
 
   /* ---------- 全体スキャン（差分チェック付き） ---------- */
   var timer = null;
@@ -729,6 +843,7 @@
     try { renderKeptToast(); } catch (e) {}
     try { renderInAppWarning(); } catch (e) {}
     try { renderLoadFailure(); } catch (e) {}
+    try { renderLandscapeCheki(); } catch (e) {}
   }
   function schedule() {
     if (timer) return;

@@ -228,6 +228,10 @@
       icon: "🙏", title: "カード表示の不具合の\nお詫び 500pt",
       body: "ガチャカードの背景や大きさが統一されておらず、見づらいカードがありました。ごめんなさい。透明化からやり直して修正しましたので、お詫びとして500ptを進呈します。",
       aria: "カード表示の不具合のお詫びのお知らせ", btnAria: "お詫びの500ポイントを受け取る" },
+    { lsKey: "oshi-apology-v29-done", flag: "apologyBonusV29Claimed", source: "apology-v29",
+      icon: "🙏", title: "横向きチェキ表示の不具合の\nお詫び 500pt",
+      body: "横向きのチェキが縦の枠の中に小さく表示されてしまっていました。ごめんなさい。横向きは横の枠で大きく表示されるよう修正しましたので、お詫びとして500ptを進呈します。",
+      aria: "横向きチェキ表示の不具合のお詫びのお知らせ", btnAria: "お詫びの500ポイントを受け取る" },
   ];
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
