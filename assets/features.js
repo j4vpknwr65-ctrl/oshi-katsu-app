@@ -545,8 +545,13 @@
   }
 
   var shareModal = null;
+  var shareObjectUrl = null;
   function closeShareModal() {
     if (shareModal) { shareModal.remove(); shareModal = null; }
+    if (shareObjectUrl) {
+      try { URL.revokeObjectURL(shareObjectUrl); } catch (e) {}
+      shareObjectUrl = null;
+    }
   }
   function openShareModal(spec, filename) {
     closeShareModal();
@@ -579,7 +584,15 @@
   }
   function openShareModalWith(spec, filename, images) {
     var canvas = drawShareImage(spec, images);
-    var dataUrl = canvas.toDataURL("image/png");
+    // v42: 保存ボタンの無反応対策。
+    // 旧実装は保存=aタグdownload+巨大dataURLで、iOS PWAではdownload属性が
+    // 無視されて無反応に見えた。共有もタップ後に非同期でtoBlobしてから
+    // navigator.shareを呼ぶため、iOSのユーザー操作判定を失って失敗し、
+    // エラーを握りつぶしていた。
+    // 対策：モーダル表示時に先にBlob/File/URLを用意し、タップ時は同期的に
+    // 共有シート（iPhoneでは「画像を保存」で写真に保存）かダウンロードを
+    // 発火する。失敗時は無反応にせず理由と長押し保存の案内を表示する。
+    var blob = null, file = null, objectUrl = null, ready = false;
     shareModal = el("div",
       "position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);" +
       "display:flex;align-items:center;justify-content:center;padding:20px;" +
@@ -593,31 +606,74 @@
       "box-sizing:border-box;text-align:center");
     box.appendChild(el("h2", "font-size:16px;font-weight:900;margin:0 0 10px",
       "シェア画像ができました"));
-    var img = el("img", "width:100%;border-radius:16px;display:block");
-    img.src = dataUrl;
-    img.alt = "シェア画像プレビュー";
+    var img = el("img",
+      "width:100%;border-radius:16px;display:block;" +
+      "-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto");
+    img.alt = "シェア画像プレビュー（長押しでも保存できます）";
     box.appendChild(img);
+    var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     box.appendChild(el("p",
       "margin:10px 0 0;font-size:12px;font-weight:700;line-height:1.7;color:var(--dim)",
-      "XやLINEに貼って使えます。保存できないときは画像を長押しして保存してください。"));
+      isIOS
+        ? "「画像を保存する」を押すと共有シートが開きます。「画像を保存」を選ぶと写真に保存されます。画像の長押しでも保存できます。"
+        : "XやLINEに貼って使えます。保存できないときは画像を長押し（右クリック）して保存してください。"));
+    var status = el("p",
+      "margin:8px 0 0;font-size:12px;font-weight:800;line-height:1.7;" +
+      "color:var(--accent-deep,#c2185b);min-height:18px", "");
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    function setStatus(text) { status.textContent = text || ""; }
+    function canShareFile() {
+      try {
+        return !!(file && navigator.share && navigator.canShare &&
+          navigator.canShare({ files: [file] }));
+      } catch (e) { return false; }
+    }
+    function showLongPressGuide() {
+      setStatus("自動保存ができませんでした。上の画像を長押しして" +
+        (isIOS ? "「写真に追加」" : "「画像を保存」") + "を選んでください。");
+      img.scrollIntoView({ block: "center" });
+    }
+    function downloadObjectUrl() {
+      if (!objectUrl) { showLongPressGuide(); return; }
+      var a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setStatus("ダウンロードを開始しました。保存されない場合は画像を長押しして保存してください。");
+    }
+    // タップと同期的（await/toBlobを挟まない）に呼ぶこと。iOS Safari/PWAは
+    // 非同期を挟むと共有シートを開く権限（transient activation）を失う。
+    function shareNow(forSave) {
+      if (!ready) { setStatus("画像を準備中です。少し待ってからもう一度押してください。"); return; }
+      if (canShareFile()) {
+        setStatus(forSave && isIOS
+          ? "共有シートで「画像を保存」を選んでください。"
+          : "共有シートを開いています…");
+        navigator.share({ files: [file], title: "推し活管理アプリ" })
+          .then(function () { setStatus(""); })
+          .catch(function (err) {
+            if (err && err.name === "AbortError") { setStatus(""); return; }
+            // 共有が使えない環境では、保存はダウンロード／長押し案内へ。
+            if (forSave && !isIOS) downloadObjectUrl();
+            else showLongPressGuide();
+          });
+      } else if (forSave && !isIOS) {
+        downloadObjectUrl();
+      } else {
+        showLongPressGuide();
+      }
+    }
     var shareBtn = el("button",
       "margin-top:12px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
       "background:var(--accent,#ff4d8d);color:#fff;padding:12px;" +
       "font-weight:800;font-size:15px;min-height:48px", "共有する");
     shareBtn.type = "button";
-    shareBtn.addEventListener("click", function () {
-      canvas.toBlob(function (blob) {
-        if (!blob) return;
-        var file = new File([blob], filename, { type: "image/png" });
-        if (navigator.canShare && navigator.canShare({ files: [file] }) &&
-            navigator.share) {
-          navigator.share({ files: [file], title: "推し活管理アプリ" })
-            .catch(function () {});
-        } else {
-          downloadImage(dataUrl, filename);
-        }
-      }, "image/png");
-    });
+    shareBtn.disabled = true;
+    shareBtn.addEventListener("click", function () { shareNow(false); });
     box.appendChild(shareBtn);
     var saveBtn = el("button",
       "margin-top:8px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
@@ -625,10 +681,10 @@
       "padding:12px;font-weight:800;font-size:15px;min-height:48px",
       "画像を保存する");
     saveBtn.type = "button";
-    saveBtn.addEventListener("click", function () {
-      downloadImage(dataUrl, filename);
-    });
+    saveBtn.disabled = true;
+    saveBtn.addEventListener("click", function () { shareNow(true); });
     box.appendChild(saveBtn);
+    box.appendChild(status);
     var closeBtn = el("button",
       "margin-top:8px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
       "background:transparent;color:var(--dim);padding:10px;" +
@@ -641,14 +697,25 @@
       if (e.target === shareModal) closeShareModal();
     });
     document.body.appendChild(shareModal);
-  }
-  function downloadImage(dataUrl, filename) {
-    var a = document.createElement("a");
-    a.href = dataUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    // 表示直後にBlob化しておく（タップ時に非同期処理を挟まないため）。
+    // dataURLは作らない（134枚画像で巨大になりメモリを圧迫するため）。
+    setStatus("保存用の画像を準備中…");
+    canvas.toBlob(function (b) {
+      if (!b) {
+        setStatus("画像の準備に失敗しました。もう一度作成し直してください。");
+        return;
+      }
+      blob = b;
+      try { file = new File([blob], filename, { type: "image/png" }); }
+      catch (e) { file = null; }
+      objectUrl = URL.createObjectURL(blob);
+      shareObjectUrl = objectUrl;
+      img.src = objectUrl;
+      ready = true;
+      shareBtn.disabled = false;
+      saveBtn.disabled = false;
+      setStatus("");
+    }, "image/png");
   }
 
   function mainOshi(store) {
