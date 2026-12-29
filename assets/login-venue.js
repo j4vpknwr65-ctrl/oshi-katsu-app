@@ -65,25 +65,28 @@
           db.onversionchange = function () { db.close(); };
           resolve(db);
         } else {
-          // ストアが欠けたDB（端末側の不整合）を、データを消さずに補修する
-          var v = db.version;
+          // ストア欠けの補修はapp.js側で1回だけ行う。ここでは競合を避けて諦める
           db.close();
-          openDb(v + 1).then(resolve, reject);
+          reject(new Error("store missing"));
         }
       };
       req.onerror = function () { reject(req.error); };
     });
   }
+  var storeCache = null;
   function loadStore() {
-    return openDb().then(function (db) {
+    if (storeCache) return storeCache;
+    storeCache = openDb().then(function (db) {
       return new Promise(function (resolve) {
         var get = db.transaction("kv", "readonly").objectStore("kv").get("store-v1");
         get.onsuccess = function () { resolve(get.result || null); };
         get.onerror = function () { resolve(null); };
       });
-    }).catch(function () { return null; });
+    }).catch(function () { storeCache = null; return null; });
+    return storeCache;
   }
   function saveStore(store) {
+    storeCache = null;
     return openDb().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction("kv", "readwrite");
@@ -216,7 +219,7 @@
         return saveStore(s).then(function () {
           msg.textContent = "+" + (plan.points + plan.bonus) + "pt 受け取ったよ！";
           btn.textContent = "受け取り完了";
-          setTimeout(function () { close(); location.reload(); }, 1000);
+          setTimeout(close, 1000);
         });
       }).catch(function () {
         pressed = false;
@@ -321,7 +324,7 @@
           lsSet(cfg.lsKey, "granted");
           msg.textContent = "+500pt 受け取ったよ！";
           btn.textContent = "受け取り完了";
-          setTimeout(function () { close(); location.reload(); }, 1000);
+          setTimeout(function () { close(); next(); }, 1000);
         });
       }).catch(function () {
         pressed = false;

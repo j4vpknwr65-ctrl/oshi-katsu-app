@@ -65,10 +65,9 @@
           db.onversionchange = function () { db.close(); };
           resolve(db);
         } else {
-          // ストアが欠けたDB（端末側の不整合）を、データを消さずに補修する
-          var v = db.version;
+          // ストア欠けの補修はapp.js側で1回だけ行う。ここでは競合を避けて諦める
           db.close();
-          openDb(v + 1).then(resolve, reject);
+          reject(new Error("store missing"));
         }
       };
       req.onerror = function () { reject(req.error); };
