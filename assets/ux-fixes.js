@@ -233,6 +233,122 @@
     if (restore.style.display !== display) restore.style.display = display;
   }
 
+  /* ---------- 設定画面のホーム画面設定ボタン ---------- */
+  function homeScreenMode() {
+    if (isStandalone()) return "standalone";
+    if (installPromptEvent) return "prompt";
+    return platform() || "other";
+  }
+  function renderHomeScreenSetting() {
+    if (currentTab() !== "設定") return;
+    var main = document.querySelector("main");
+    if (!main) return;
+    var h1 = null;
+    var h1s = main.querySelectorAll("h1");
+    for (var i = 0; i < h1s.length; i++) {
+      if (h1s[i].textContent.trim() === "設定") { h1 = h1s[i]; break; }
+    }
+    if (!h1 || !h1.parentNode) return;
+    var container = h1.parentNode;
+    var mode = homeScreenMode();
+    var existing = document.getElementById("ux-homescreen-setting");
+    if (existing && existing.parentNode === container &&
+        existing.dataset.mode === mode) return;
+    if (existing) existing.remove();
+
+    var section = el("section",
+      "margin-top:16px;border-radius:24px;background:var(--surface);padding:16px;" +
+      "box-shadow:0 1px 3px rgba(58,36,56,.08)");
+    section.id = "ux-homescreen-setting";
+    section.dataset.mode = mode;
+    section.setAttribute("aria-label", "ホーム画面への設定");
+    section.appendChild(el("h2",
+      "font-size:16px;font-weight:900;margin:0", "ホーム画面への設定"));
+    section.appendChild(el("p",
+      "margin:8px 0 0;font-size:13px;font-weight:700;line-height:1.7;color:var(--dim)",
+      "ホーム画面にアイコンを置くと、アプリのようにすぐ開けます。"));
+
+    var button = el("button",
+      "margin-top:12px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
+      "background:var(--accent);color:#fff;padding:10px;font-weight:800;" +
+      "font-size:14px;min-height:44px",
+      mode === "standalone" ? "ホーム画面に設定済みです" : "ホーム画面に設定する");
+    button.type = "button";
+    button.setAttribute("aria-expanded", mode === "standalone" ? "true" : "false");
+    section.appendChild(button);
+
+    var guide = el("div",
+      "display:" + (mode === "standalone" ? "block" : "none") +
+      ";margin-top:12px;border-radius:16px;background:var(--surface-alt);" +
+      "padding:12px;font-size:13px;font-weight:700;line-height:1.8;color:var(--dim)");
+    guide.setAttribute("role", "status");
+    var lines;
+    if (mode === "standalone") {
+      lines = [
+        "今はホーム画面のアイコンから開いています。設定は完了しています。",
+        "今あるアイコンは消さないでください。消すと、このアイコン側のデータが見えなくなることがあります。"
+      ];
+    } else if (mode === "prompt") {
+      lines = [
+        "ボタンを押すと、ホーム画面への追加を確認する画面が出ます。",
+        "「インストール」または「追加」を選んでください。"
+      ];
+    } else if (mode === "ios") {
+      lines = [
+        "iPhoneでは、アプリから直接ホーム画面へ追加できません。次の手順で追加してください。",
+        "1. Safari下部の共有ボタン（□に↑のマーク）をタップ",
+        "2. メニューを下へスクロールして「ホーム画面に追加」をタップ",
+        "3. 右上の「追加」をタップ"
+      ];
+    } else if (mode === "android") {
+      lines = [
+        "1. Chrome右上のメニュー（︙）をタップ",
+        "2. 「ホーム画面に追加」または「アプリをインストール」をタップ",
+        "3. 「追加」または「インストール」をタップ"
+      ];
+    } else {
+      lines = [
+        "お使いのブラウザのメニューから「ホーム画面に追加」または「アプリをインストール」を選んでください。"
+      ];
+    }
+    lines.push(
+      "データは端末・ブラウザ・アイコンごとに分かれて保存されます。" +
+      "新しいアイコン側でチェキが見えない場合は、元のアイコンを消さずに、" +
+      "元の側でバックアップを保存して、新しい側で復元してください。");
+    lines.forEach(function (line) {
+      guide.appendChild(el("p", "margin:0", line));
+    });
+    section.appendChild(guide);
+
+    button.addEventListener("click", function () {
+      if (mode === "prompt" && installPromptEvent) {
+        var ev = installPromptEvent;
+        installPromptEvent = null;
+        guide.style.display = "block";
+        button.setAttribute("aria-expanded", "true");
+        try { ev.prompt(); } catch (e) {}
+        if (ev.userChoice) {
+          ev.userChoice.then(function (choice) {
+            if (choice && choice.outcome === "accepted") {
+              button.textContent = "ホーム画面に設定しました";
+            }
+          }).catch(function () {});
+        }
+        return;
+      }
+      var open = guide.style.display !== "none";
+      guide.style.display = open ? "none" : "block";
+      button.setAttribute("aria-expanded", open ? "false" : "true");
+    });
+
+    var extra = document.getElementById("ux-settings-extra");
+    if (extra && extra.parentNode === container) {
+      container.insertBefore(section, extra);
+    } else {
+      container.appendChild(section);
+    }
+  }
+
   /* ---------- 1(後半)・4. 設定最下部の追加欄 ---------- */
   function renderSettingsExtra() {
     if (currentTab() !== "設定") return;
@@ -837,6 +953,7 @@
     try { injectCss(); } catch (e) {}
     try { renderBanner(); } catch (e) {}
     try { renderBackup(); } catch (e) {}
+    try { renderHomeScreenSetting(); } catch (e) {}
     try { renderSettingsExtra(); } catch (e) {}
     try { renderChekiFold(); } catch (e) {}
     try { renderAnniversaryText(); } catch (e) {}
