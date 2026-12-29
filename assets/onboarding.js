@@ -47,8 +47,21 @@
     }
   }, true);
 
+  var storeCache = null;
+  try {
+    var proto = window.IDBObjectStore && IDBObjectStore.prototype;
+    if (proto && proto.put && !proto.__oshiOnboardingPutPatched) {
+      var origPut = proto.put;
+      proto.put = function () {
+        if (arguments[1] === "store-v1") { storeCache = null; }
+        return origPut.apply(this, arguments);
+      };
+      proto.__oshiOnboardingPutPatched = true;
+    }
+  } catch (e) {}
   function loadStore() {
-    return new Promise(function (resolve) {
+    if (storeCache) return storeCache;
+    storeCache = new Promise(function (resolve) {
       try {
         var req = indexedDB.open("oshi-katsu-local");
         req.onupgradeneeded = function () {
@@ -74,6 +87,7 @@
         };
       } catch (e) { resolve(null); }
     });
+    return storeCache;
   }
 
   function onHome() {

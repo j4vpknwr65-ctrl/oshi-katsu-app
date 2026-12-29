@@ -1,5 +1,5 @@
 // 推し活管理アプリ（ベータ版） GitHub Pages版 service worker
-const CACHE = "oshi-katsu-v33";
+const CACHE = "oshi-katsu-v34";
 const CACHE_PREFIX = "oshi-katsu-";
 const SHELL = ["./", "./index.html", "./about.html", "./privacy.html", "./terms.html", "./invite.html", "./invite-og.svg",
   "./manifest.webmanifest", "./icon.svg",
@@ -11,7 +11,9 @@ self.addEventListener("install", (e) => {
   e.waitUntil(
     caches.open(CACHE)
       .then((c) => Promise.allSettled(SHELL.map((url) => c.add(url))))
-      .then(() => self.skipWaiting())
+      // v34緊急: skipWaitingしない。起動中の画面を新SWへ切り替えて
+      // キャッシュを消すとiOS PWAでクラッシュ再読み込みの要因になるため、
+      // 新版は次回起動時に自然に反映させる（fetchはネットワーク優先）。
   );
 });
 self.addEventListener("activate", (e) => {
@@ -23,7 +25,7 @@ self.addEventListener("activate", (e) => {
         keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE)
           .map((k) => caches.delete(k))
       ))
-      .then(() => self.clients.claim())
+      // clients.claimもしない（同上）
   );
 });
 

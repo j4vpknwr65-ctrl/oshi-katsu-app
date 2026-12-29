@@ -69,6 +69,11 @@
     });
   }
   function fixImg(img) {
+    // v34緊急: 画像デコードの同時実行を抑えて起動時メモリを下げる
+    try {
+      if (!img.getAttribute("loading")) img.setAttribute("loading", "lazy");
+      if (!img.getAttribute("decoding")) img.setAttribute("decoding", "async");
+    } catch (e) {}
     var key = keyOf(img.getAttribute("src"));
     if (key) ensure(img, key);
   }

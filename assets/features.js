@@ -60,8 +60,25 @@
   }
 
   /* ---------- データ読み込み（IndexedDBを読むだけ） ---------- */
+  // v34緊急: 画面変化のたびに全状態（チェキ画像込み）を読み直すと
+  // iOS PWAでメモリ逼迫→クラッシュ再読み込みになるため、読み込み結果を
+  // キャッシュし、store-v1への書き込みを検知したときだけ読み直す。
+  var storeCache = null, storeCacheAt = 0;
+  try {
+    var proto = window.IDBObjectStore && IDBObjectStore.prototype;
+    if (proto && proto.put && !proto.__oshiFeaturesPutPatched) {
+      var origPut = proto.put;
+      proto.put = function () {
+        if (arguments[1] === "store-v1") { storeCache = null; }
+        return origPut.apply(this, arguments);
+      };
+      proto.__oshiFeaturesPutPatched = true;
+    }
+  } catch (e) {}
   function loadStore() {
-    return new Promise(function (resolve) {
+    if (storeCache && Date.now() - storeCacheAt < 30000) return storeCache;
+    storeCacheAt = Date.now();
+    storeCache = new Promise(function (resolve) {
       try {
         var req = indexedDB.open("oshi-katsu-local");
         req.onupgradeneeded = function () {
@@ -87,6 +104,7 @@
         };
       } catch (e) { resolve(null); }
     });
+    return storeCache;
   }
 
   /* ---------- チケット期限データ ---------- */
