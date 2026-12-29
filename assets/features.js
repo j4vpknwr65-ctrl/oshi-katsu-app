@@ -1,6 +1,6 @@
 /* 追加機能オーバーレイ（本体 assets/app.js は原則編集しない）。
-   - シェア画像生成（推して○日／今月のチェキ枚数／ガチャ結果／おみくじ結果）
-     Canvasで端末内完結。画像にはアプリ名・「製作者：灑音」・招待券URLを入れる。
+   - シェア画像生成（推して○日／月・年のチェキ枚数／ガチャ結果／おみくじ結果）
+     Canvasで端末内完結。画像にフッター文言は入れない。
      入るのは推しの名前・日数・枚数・結果など、ユーザーが選んだものだけ。
    - チケット当落・入金期限・申込締切の管理（予定タブ＋ホームの近い期限）
      データは localStorage "oshi-ticket-deadlines-v1" に保存し、
@@ -13,7 +13,6 @@
 (function () {
   "use strict";
 
-  var INVITE_URL = "https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/invite.html";
   var LS_DEADLINES = "oshi-ticket-deadlines-v1";
   var LS_BACKUP_META = "oshi-cheki-backup-meta";
   var LS_SNOOZE = "oshi-backup-reminder-snooze-until";
@@ -222,7 +221,7 @@
     ctx.restore();
   }
   // spec: {kicker, title, name, group, big, sub, color, photo, collage}
-  // photo は推しの写真1枚、collage は当月チェキの配列（どちらも data URL）。
+  // photo は推しの写真1枚、collage は期間内チェキの配列（どちらも data URL）。
   // images は読み込み済み {photo: Image|null, collage: [Image]}。
   function drawShareImage(spec, images) {
     images = images || {};
@@ -248,7 +247,7 @@
     var collage = (images.collage || []).filter(Boolean);
     var hasPhoto = !!images.photo;
     // 中央カード（写真ありのときは少し大きくする）
-    var cardY = hasPhoto ? 110 : 190;
+    var cardY = hasPhoto ? 170 : 230;
     var cardH = hasPhoto ? 740 : 620;
     ctx.fillStyle = "rgba(255,255,255,0.96)";
     roundRect(ctx, 90, cardY, W - 180, cardH, 48);
@@ -313,16 +312,15 @@
     }
 
     if (collage.length) {
-      // 当月のチェキをフレームの周りにちりばめる（中央の文字は避ける）。
-      // 中央の文字（タイトル・枚数・フッター）に被らない配置。
+      // 期間内のチェキをフレームの周りにちりばめる（中央の文字は避ける）。
       // 1〜2枚はカード下部の空きに大きく、3枚以上は周りに散らす。
       var spots = collage.length <= 2
-        ? [[195, 668, 235, -0.10], [885, 668, 235, 0.10]]
+        ? [[195, 708, 235, -0.10], [885, 708, 235, 0.10]]
         : [
-          [125, 192, 195, -0.14], [955, 192, 195, 0.12],
-          [126, 758, 190, 0.12], [954, 758, 190, -0.12],
-          [112, 505, 182, 0.10], [968, 505, 182, -0.10],
-          [540, 120, 168, -0.05], [308, 120, 158, 0.08]
+          [125, 232, 195, -0.14], [955, 232, 195, 0.12],
+          [126, 798, 190, 0.12], [954, 798, 190, -0.12],
+          [112, 545, 182, 0.10], [968, 545, 182, -0.10],
+          [540, 160, 168, -0.05], [308, 160, 158, 0.08]
         ];
       var picks = collage.slice(0, spots.length);
       picks.forEach(function (img, i) {
@@ -330,16 +328,6 @@
         drawChekiFrame(ctx, img, s[0], s[1], s[2], s[3]);
       });
     }
-    // フッター（アプリ名・製作者・招待券URL）
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "900 44px sans-serif";
-    ctx.fillText("推し活管理アプリ（ベータ版）", W / 2, 905);
-    ctx.font = "800 38px sans-serif";
-    ctx.fillText("製作者：灑音", W / 2, 960);
-    ctx.font = "700 30px sans-serif";
-    ctx.globalAlpha = 0.92;
-    ctx.fillText(INVITE_URL.replace("https://", ""), W / 2, 1015);
-    ctx.globalAlpha = 1;
     return canvas;
   }
 
@@ -349,7 +337,7 @@
   }
   function openShareModal(spec, filename) {
     closeShareModal();
-    // 推しの写真・当月チェキを端末内から読み込んでから描く。
+    // 推しの写真・期間内チェキを端末内から読み込んでから描く。
     // 読み込めない画像は外して、写真なしでも成立させる。
     return Promise.all([
       loadShareImage(spec.photo),
@@ -444,21 +432,25 @@
     if (diff === null) return null;
     return diff + (oshi.zeroDayStart === false ? 1 : 0);
   }
-  function monthCheki(store, today) {
-    var ym = (today || todayJst()).slice(0, 7);
+  // prefix は "YYYY-MM"（月）か "YYYY"（年）。
+  function periodCheki(store, prefix) {
     return (store && store.media || []).filter(function (m) {
-      return m.kind === "cheki" && String(m.takenDate || "").slice(0, 7) === ym;
+      return m.kind === "cheki" &&
+        String(m.takenDate || "").slice(0, prefix.length) === prefix;
     }).sort(function (a, b) {
       var d = String(b.takenDate || "").localeCompare(String(a.takenDate || ""));
       return d || (b.id || 0) - (a.id || 0);
     });
   }
+  function monthCheki(store, today) {
+    return periodCheki(store, (today || todayJst()).slice(0, 7));
+  }
   function monthChekiCount(store, today) {
     return monthCheki(store, today).length;
   }
-  // 当月チェキの画像URLを最大8枚。多いときは月全体から均等に拾う。
-  function monthChekiImages(store, today) {
-    var urls = monthCheki(store, today)
+  // 期間内チェキの画像URLを最大8枚。多いときは期間全体から均等に拾う。
+  function periodChekiImages(store, prefix) {
+    var urls = periodCheki(store, prefix)
       .map(function (m) { return m.url; })
       .filter(function (u) { return u && /^(data:|blob:)/.test(u); });
     if (urls.length <= 8) return urls;
@@ -467,6 +459,27 @@
       picked.push(urls[Math.floor(i * urls.length / 8)]);
     }
     return picked;
+  }
+  // チェキが登録されている月・年の一覧（新しい順、当月・当年を含む）。
+  // 戻り値: {months: [{ym, count}], years: [{y, count}]}
+  function chekiPeriods(store, today) {
+    today = today || todayJst();
+    var monthMap = {}, yearMap = {};
+    monthMap[today.slice(0, 7)] = 0;
+    yearMap[today.slice(0, 4)] = 0;
+    (store && store.media || []).forEach(function (m) {
+      if (m.kind !== "cheki") return;
+      var d = String(m.takenDate || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      monthMap[d.slice(0, 7)] = (monthMap[d.slice(0, 7)] || 0) + 1;
+      yearMap[d.slice(0, 4)] = (yearMap[d.slice(0, 4)] || 0) + 1;
+    });
+    function toList(map, key) {
+      return Object.keys(map).sort().reverse().map(function (k) {
+        var o = { count: map[k] }; o[key] = k; return o;
+      });
+    }
+    return { months: toList(monthMap, "ym"), years: toList(yearMap, "y") };
   }
 
   /* ---------- バックアップリマインド判定 ---------- */
@@ -640,10 +653,11 @@
       return;
     }
     var days = oshiDays(oshi, today);
-    var monthCount = monthChekiCount(store, today);
-    var ssig = [oshi.id, oshi.name, oshi.groupName || "", days, monthCount,
+    var periods = chekiPeriods(store, today);
+    var ssig = [oshi.id, oshi.name, oshi.groupName || "", days,
       today, (oshi.iconUrl || "").length,
-      monthCheki(store, today).map(function (m) { return m.id; }).join(",")
+      periods.months.map(function (m) { return m.ym + ":" + m.count; }).join(","),
+      periods.years.map(function (y) { return y.y + ":" + y.count; }).join(",")
     ].join("|");
     var scard = document.getElementById("features-share");
     if (!scard || scard.dataset.sig !== ssig) {
@@ -657,7 +671,7 @@
         "シェア画像を作る"));
       scard.appendChild(el("p",
         "margin:6px 0 0;font-size:13px;font-weight:700;line-height:1.7;color:var(--dim)",
-        "XやLINEに貼れる画像をこの端末で作ります。推しの写真と今月のチェキも入ります。"));
+        "XやLINEに貼れる画像をこの端末で作ります。月や年を選んで、その期間のチェキも入れられます。"));
       var srow = el("div", "display:grid;gap:8px;margin-top:12px");
       var daysBtn = el("button",
         "border:0;cursor:pointer;border-radius:999px;background:var(--accent);" +
@@ -676,24 +690,76 @@
         }, "oshi-days.png");
       });
       srow.appendChild(daysBtn);
-      var monthBtn = el("button",
-        "border:0;cursor:pointer;border-radius:999px;" +
-        "background:var(--surface-alt);color:var(--accent-deep);padding:12px;" +
-        "font-weight:800;font-size:14px;min-height:48px",
-        "今月のチェキ" + monthCount + "枚の画像");
-      monthBtn.type = "button";
-      monthBtn.addEventListener("click", function () {
-        var ym = today.split("-");
-        openShareModal({
-          kicker: "今月のチェキ",
-          title: ym[0] + "年" + (+ym[1]) + "月のチェキは",
-          big: monthCount + "枚",
-          sub: oshi.name + "との思い出",
-          collage: monthChekiImages(store, today),
-          color: oshi.color
-        }, "oshi-cheki-month.png");
+      // 月・年を選んで、その期間のチェキ枚数画像を作る。
+      var selectCss = "flex:1;min-width:0;border:2px solid var(--border,#f3d7e4);" +
+        "border-radius:999px;background:var(--surface,#fff);" +
+        "color:var(--text,#3a2438);padding:11px 14px;font-weight:800;" +
+        "font-size:14px;min-height:48px";
+      var periodBtnCss = "flex:none;border:0;cursor:pointer;border-radius:999px;" +
+        "background:var(--surface-alt);color:var(--accent-deep);padding:12px 18px;" +
+        "font-weight:800;font-size:14px;min-height:48px";
+      // 月選択（当月が初期値。過去の月も選べる）
+      var monthRow = el("div", "display:flex;gap:8px");
+      var monthSelect = el("select", selectCss);
+      monthSelect.setAttribute("aria-label", "チェキ画像の月を選ぶ");
+      periods.months.forEach(function (m) {
+        var ym = m.ym.split("-");
+        var label = ym[0] + "年" + (+ym[1]) + "月（" + m.count + "枚）" +
+          (m.ym === today.slice(0, 7) ? "・今月" : "");
+        var opt = el("option", null, label);
+        opt.value = m.ym;
+        monthSelect.appendChild(opt);
       });
-      srow.appendChild(monthBtn);
+      monthSelect.value = today.slice(0, 7);
+      var monthBtn = el("button", periodBtnCss, "月の画像");
+      monthBtn.type = "button";
+      monthBtn.setAttribute("aria-label", "選んだ月のチェキ画像を作る");
+      monthBtn.addEventListener("click", function () {
+        var ym = monthSelect.value;
+        var parts = ym.split("-");
+        var isCurrent = ym === today.slice(0, 7);
+        openShareModal({
+          kicker: isCurrent ? "今月のチェキ" : "あの月のチェキ",
+          title: parts[0] + "年" + (+parts[1]) + "月のチェキは",
+          big: periodCheki(store, ym).length + "枚",
+          sub: oshi.name + "との思い出",
+          collage: periodChekiImages(store, ym),
+          color: oshi.color
+        }, "oshi-cheki-" + ym + ".png");
+      });
+      monthRow.appendChild(monthSelect);
+      monthRow.appendChild(monthBtn);
+      srow.appendChild(monthRow);
+      // 年選択（当年が初期値。過去の年も選べる）
+      var yearRow = el("div", "display:flex;gap:8px");
+      var yearSelect = el("select", selectCss);
+      yearSelect.setAttribute("aria-label", "チェキ画像の年を選ぶ");
+      periods.years.forEach(function (y) {
+        var label = y.y + "年（" + y.count + "枚）" +
+          (y.y === today.slice(0, 4) ? "・今年" : "");
+        var opt = el("option", null, label);
+        opt.value = y.y;
+        yearSelect.appendChild(opt);
+      });
+      yearSelect.value = today.slice(0, 4);
+      var yearBtn = el("button", periodBtnCss, "年の画像");
+      yearBtn.type = "button";
+      yearBtn.setAttribute("aria-label", "選んだ年のチェキ画像を作る");
+      yearBtn.addEventListener("click", function () {
+        var y = yearSelect.value;
+        var isCurrent = y === today.slice(0, 4);
+        openShareModal({
+          kicker: isCurrent ? "今年のチェキ" : "あの年のチェキ",
+          title: y + "年のチェキは",
+          big: periodCheki(store, y).length + "枚",
+          sub: oshi.name + "との思い出",
+          collage: periodChekiImages(store, y),
+          color: oshi.color
+        }, "oshi-cheki-" + y + ".png");
+      });
+      yearRow.appendChild(yearSelect);
+      yearRow.appendChild(yearBtn);
+      srow.appendChild(yearRow);
       scard.appendChild(srow);
     }
     insertHomeCard(main, scard);
@@ -1399,7 +1465,9 @@
     reminderState: reminderState,
     oshiDays: oshiDays,
     monthChekiCount: monthChekiCount,
-    monthChekiImages: monthChekiImages,
+    periodCheki: periodCheki,
+    periodChekiImages: periodChekiImages,
+    chekiPeriods: chekiPeriods,
     loadShareImage: loadShareImage,
     openShareModal: openShareModal,
     todayJst: todayJst
