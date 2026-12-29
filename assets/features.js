@@ -272,7 +272,12 @@
   function drawShareImage(spec, images) {
     images = images || {};
     var rawCollage = images.collage || [];
-    var W = 1080, H = rawCollage.length > 8 ? 1350 : 1080;
+    var layout = spec.layout === "scatter" ? "scatter" : "grid";
+    // 整列は枚数が少なくてもグリッド用に縦長にする。乱雑は8枚以下なら
+    // 従来どおり周りにちりばめる正方形、9枚以上は縦長に全数散らす。
+    var tall = rawCollage.length > 8 ||
+      (layout === "grid" && rawCollage.length > 0);
+    var W = 1080, H = tall ? 1350 : 1080;
     var canvas = document.createElement("canvas");
     canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext("2d");
@@ -294,7 +299,7 @@
     var collage = rawCollage;
     var hasPhoto = !!images.photo;
     // 中央カード（写真ありのときは少し大きくする）
-    var gridMode = collage.length > 8;
+    var gridMode = tall;
     var cardY = gridMode ? 54 : hasPhoto ? 170 : 230;
     var cardH = gridMode ? H - 108 : hasPhoto ? 740 : 620;
     ctx.fillStyle = "rgba(255,255,255,0.96)";
@@ -364,8 +369,9 @@
     }
 
     if (collage.length && gridMode) {
-      // 9枚以上は期間内の全チェキをグリッドに並べる。枚数に応じて
-      // 列数を決め、134枚でも全枚数が1枚の画像に入るようにする。
+      // 期間内の全チェキを入れる。整列はグリッド、乱雑は少し傾けて
+      // ずらしながら散らす。どちらも枚数に応じて列数を決め、
+      // 134枚でも全枚数が1枚の画像に入るようにする。
       var gridX = 92, gridW = W - 184;
       var gridY = bigY + (spec.sub ? 92 : 48);
       var gridH = cardY + cardH - 42 - gridY;
@@ -379,21 +385,43 @@
       }
       var rows = Math.ceil(collage.length / bestCols);
       var cellW = gridW / bestCols, cellH = gridH / rows;
+      // 乱雑配置用の決定的な疑似乱数（毎回同じ散らばり方になる）。
+      var seeded = function (i, salt) {
+        var x = Math.sin((i + 1) * 127.1 + salt * 311.7) * 43758.5453;
+        return x - Math.floor(x);
+      };
       collage.forEach(function (img, i) {
         var col = i % bestCols, row = Math.floor(i / bestCols);
         var size = imageSize(img);
         var landscape = img && size.w > size.h * 1.02;
-        var frameW = landscape
-          ? Math.min(cellW * 0.94, cellH * 1.12)
-          : Math.min(cellW * 0.90, cellH * 0.72);
-        drawChekiFrame(ctx, img,
-          gridX + cellW * (col + 0.5), gridY + cellH * (row + 0.5),
-          Math.max(18, frameW), 0);
+        var frameW, cx = gridX + cellW * (col + 0.5);
+        var cy = gridY + cellH * (row + 0.5), rot = 0;
+        if (layout === "scatter") {
+          // 少し大きめにして重なりを作り、位置と傾きをずらす。
+          // 重なりは少しだけにして、どのチェキも完全には隠れない。
+          frameW = landscape
+            ? Math.min(cellW * 1.06, cellH * 1.24)
+            : Math.min(cellW * 1.02, cellH * 0.82);
+          var jitter = collage.length > 60 ? 0.10 : 0.16;
+          cx += (seeded(i, 1) - 0.5) * 2 * cellW * jitter;
+          cy += (seeded(i, 2) - 0.5) * 2 * cellH * jitter;
+          var maxRot = collage.length > 60 ? 0.10 : 0.16;
+          rot = (seeded(i, 3) - 0.5) * 2 * maxRot;
+          // カードからはみ出さないよう中心を寄せる。
+          cx = Math.max(gridX + frameW * 0.42,
+            Math.min(gridX + gridW - frameW * 0.42, cx));
+          cy = Math.max(gridY + frameW * 0.52,
+            Math.min(gridY + gridH - frameW * 0.52, cy));
+        } else {
+          frameW = landscape
+            ? Math.min(cellW * 0.94, cellH * 1.12)
+            : Math.min(cellW * 0.90, cellH * 0.72);
+        }
+        drawChekiFrame(ctx, img, cx, cy, Math.max(18, frameW), rot);
       });
     } else if (collage.length) {
-      // 8枚以下は従来どおりフレームの周りにちりばめる（全枚数表示）。
-      var visible = collage.filter(Boolean);
-      var spots = visible.length <= 2
+      // 乱雑タイプ・8枚以下はフレームの周りにちりばめる（全枚数表示）。
+      var spots = collage.length <= 2
         ? [[195, 708, 235, -0.10], [885, 708, 235, 0.10]]
         : [
           [125, 232, 195, -0.14], [955, 232, 195, 0.12],
@@ -401,7 +429,7 @@
           [112, 545, 182, 0.10], [968, 545, 182, -0.10],
           [540, 160, 168, -0.05], [308, 160, 158, 0.08]
         ];
-      visible.forEach(function (img, i) {
+      collage.forEach(function (img, i) {
         var s = spots[i];
         if (s) drawChekiFrame(ctx, img, s[0], s[1], s[2], s[3]);
       });
@@ -632,6 +660,13 @@
 
   var selectedShareMonth = null;
   var selectedShareYear = null;
+  // 配置タイプ（整列／乱雑）。再描画でも戻らないよう保持し、端末にも残す。
+  var selectedShareLayout = "grid";
+  try {
+    if (localStorage.getItem("oshi-share-layout") === "scatter") {
+      selectedShareLayout = "scatter";
+    }
+  } catch (e) {}
   // iOS PWAでネイティブselectのピッカーが開かない／すぐ閉じる問題を避けるため、
   // タップで開く自前の選択UI（ボタン＋一覧）を使う。
   function periodPicker(options, selectedValue, ariaLabel, onSelect) {
@@ -854,6 +889,43 @@
         }, "oshi-days.png");
       });
       srow.appendChild(daysBtn);
+      // 配置タイプ選択（整列／乱雑）。月・年どちらの生成にも効く。
+      var layoutRow = el("div",
+        "display:flex;gap:8px;align-items:center");
+      layoutRow.appendChild(el("span",
+        "flex:none;font-size:13px;font-weight:800;color:var(--dim)",
+        "配置"));
+      var layoutBtns = {};
+      [["grid", "整列"], ["scatter", "乱雑"]].forEach(function (pair) {
+        var lb = el("button", "", pair[1]);
+        lb.type = "button";
+        lb.dataset.layout = pair[0];
+        lb.setAttribute("aria-label",
+          "チェキの配置を" + pair[1] + "にする");
+        lb.addEventListener("click", function () {
+          selectedShareLayout = pair[0];
+          try {
+            localStorage.setItem("oshi-share-layout", pair[0]);
+          } catch (e) {}
+          paintLayoutBtns();
+        });
+        layoutBtns[pair[0]] = lb;
+        layoutRow.appendChild(lb);
+      });
+      var paintLayoutBtns = function () {
+        Object.keys(layoutBtns).forEach(function (key) {
+          var on = key === selectedShareLayout;
+          layoutBtns[key].setAttribute("aria-pressed", on ? "true" : "false");
+          layoutBtns[key].style.cssText =
+            "flex:1;border:0;cursor:pointer;border-radius:999px;padding:11px;" +
+            "font-weight:800;font-size:14px;min-height:48px;" +
+            (on
+              ? "background:var(--accent);color:#fff"
+              : "background:var(--surface-alt);color:var(--accent-deep)");
+        });
+      };
+      paintLayoutBtns();
+      srow.appendChild(layoutRow);
       // 月・年を選んで、その期間のチェキ枚数画像を作る。
       var periodBtnCss = "flex:none;border:0;cursor:pointer;border-radius:999px;" +
         "background:var(--surface-alt);color:var(--accent-deep);padding:12px 18px;" +
@@ -887,6 +959,7 @@
           big: periodCheki(store, ym).length + "枚",
           sub: oshi.name + "との思い出",
           collage: periodChekiImages(store, ym),
+          layout: selectedShareLayout,
           color: oshi.color
         }, "oshi-cheki-" + ym + ".png");
       });
@@ -920,6 +993,7 @@
           big: periodCheki(store, y).length + "枚",
           sub: oshi.name + "との思い出",
           collage: periodChekiImages(store, y),
+          layout: selectedShareLayout,
           color: oshi.color
         }, "oshi-cheki-" + y + ".png");
       });
