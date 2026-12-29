@@ -5,24 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#fffafc" />
-    <meta name="description" content="推し活管理アプリ（ベータ版）。チェキ・写真・動画、チケット・予定、推してから何日、ポーズガチャとおみくじを管理する推し活アプリ。データは各ユーザーの端末に保存されます。" />
+    <meta name="description" content="チェキポケ（ベータ版）。チェキ・写真・動画、チケット・予定、推してから何日、ポーズガチャとおみくじを管理する推し活アプリ。データは各ユーザーの端末に保存されます。" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="推し活管理アプリ（ベータ版）" />
-    <meta property="og:title" content="推し活管理アプリ（ベータ版）" />
+    <meta property="og:site_name" content="チェキポケ（ベータ版）" />
+    <meta property="og:title" content="チェキポケ（ベータ版）" />
     <meta property="og:description" content="チェキ・写真・動画、チケット・予定、推してから何日をまとめて管理できるスマホ向け推し活アプリ（ベータ版）。データは各ユーザーの端末に保存されます。" />
     <meta property="og:url" content="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/" />
-    <meta property="og:image" content="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/icon.svg" />
+    <meta property="og:image" content="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/logo.svg" />
     <meta property="og:locale" content="ja_JP" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="推し活管理アプリ（ベータ版）" />
+    <meta name="twitter:title" content="チェキポケ（ベータ版）" />
     <meta name="twitter:description" content="チェキ・写真・動画、チケット・予定、推してから何日をまとめて管理できるスマホ向け推し活アプリ（ベータ版）。" />
-    <meta name="twitter:image" content="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/icon.svg" />
-    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <meta name="twitter:image" content="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/logo.svg" />
+    <link rel="icon" href="icon.svg?v=43" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon.svg?v=43" />
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="推し活β" />
-    <title>推し活管理アプリ（ベータ版）</title>
+    <meta name="apple-mobile-web-app-title" content="チェキポケ" />
+    <title>チェキポケ（ベータ版）</title>
     <style>
       .app-loading { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 14px; padding: 24px; box-sizing: border-box;
@@ -34,14 +35,14 @@
       .app-loading .msg { font-size: 14px; font-weight: 700; color: #7a6577; line-height: 1.7; }
       @keyframes app-loading-spin { to { transform: rotate(360deg); } }
       /* スプラッシュ画面: 本体の初期描画が終わるまで画面全体を覆う軽量表示。
-         外部ファイル・画像は使わずCSSのみ。消し忘れ防止の自動消去は下のscript。 */
+         ロゴは軽量化したlogo.svg（約28KB）のみ。消し忘れ防止の自動消去は下のscript。 */
       #app-splash { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 10px; padding: 24px; box-sizing: border-box;
         background: #fffafc; color: #3a2438; text-align: center;
         font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
         opacity: 1; transition: opacity 0.35s ease; }
       #app-splash.splash-hide { opacity: 0; pointer-events: none; }
-      #app-splash .apple { font-size: 56px; line-height: 1; animation: splash-bounce 1.1s ease-in-out infinite; }
+      #app-splash .logo { width: min(200px, 56vw); height: auto; border-radius: 24px; animation: splash-bounce 1.1s ease-in-out infinite; }
       #app-splash .name { font-size: 18px; font-weight: 800; }
       #app-splash .msg { font-size: 14px; font-weight: 700; color: #7a6577; }
       #app-splash .dots span { display: inline-block; width: 8px; height: 8px; margin: 2px 3px 0;
@@ -52,24 +53,24 @@
       @keyframes splash-dot { 0%, 100% { opacity: 0.25; transform: translateY(0); }
         50% { opacity: 1; transform: translateY(-4px); } }
       @media (prefers-reduced-motion: reduce) {
-        .app-loading .spinner, #app-splash .apple, #app-splash .dots span { animation: none; }
+        .app-loading .spinner, #app-splash .logo, #app-splash .dots span { animation: none; }
         #app-splash { transition: none; }
       }
     </style>
-    <link rel="stylesheet" href="assets/app.css?v=42" />
-    <script src="assets/img-rewrite.js?v=42"></script>
+    <link rel="stylesheet" href="assets/app.css?v=43" />
+    <script src="assets/img-rewrite.js?v=43"></script>
   </head>
   <body>
     <div id="app-splash" role="status" aria-live="polite" aria-label="読み込み中">
-      <div class="apple" aria-hidden="true">🍏</div>
-      <div class="name">推し活管理アプリ（ベータ版）</div>
+      <img class="logo" src="logo.svg?v=43" alt="チェキポケ" width="200" height="200" decoding="async" />
+      <div class="name">チェキポケ（ベータ版）</div>
       <div class="msg">読み込み中…</div>
       <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
     </div>
     <div data-app-root="">
       <div class="app-loading" role="status" aria-live="polite">
         <div class="spinner" aria-hidden="true"></div>
-        <div class="name">推し活管理アプリ（ベータ版）</div>
+        <div class="name">チェキポケ（ベータ版）</div>
         <div class="msg">読み込み中…<br />しばらく待っても表示されない場合は、通信環境を確認して再読み込みしてください。</div>
       </div>
     </div>
@@ -109,7 +110,7 @@
         setTimeout(hide, 6000);
       })();
     </script>
-    <script src="assets/app.js?v=42" defer></script>
+    <script src="assets/app.js?v=43" defer></script>
     <script>
       // v34緊急復旧: 補助スクリプトは本体の起動が落ち着いてから順に読み込む。
       // 起動直後に全モジュールが同時に全状態（チェキ画像込み）を読み込むと
@@ -119,7 +120,7 @@
         // 更新反映のため全アセットにバージョン付きURLを使う。
         // 【更新運用】新版公開時は sw.js の CACHE 番号と、index.html 内の
         // ?v= 番号（app.css / img-rewrite.js / app.js / 下の V）を同じ番号に上げる。
-        var V = "?v=42";
+        var V = "?v=43";
         var files = ["assets/gcal.js", "assets/onboarding.js", "assets/ux-fixes.js",
                      "assets/features.js", "assets/analytics.js", "assets/login-venue.js"]
                     .map(function (f) { return f + V; });

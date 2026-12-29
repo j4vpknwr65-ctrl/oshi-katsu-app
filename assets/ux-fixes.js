@@ -19,7 +19,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "2026.12.22";
+  var VERSION = "2026.12.29";
   var LS_BANNER_DISMISSED = "oshi-homescreen-banner-dismissed";
   var LS_CHECKLIST_DISMISSED = "oshi-checklist-dismissed";
   var LS_CHECKLIST_RESHOW = "oshi-checklist-reshow";

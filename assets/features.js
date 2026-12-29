@@ -342,7 +342,7 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#c2185b";
     ctx.font = "800 38px sans-serif";
-    ctx.fillText(spec.kicker || "推し活管理アプリ", W / 2, cardY + 118);
+    ctx.fillText(spec.kicker || "チェキポケ", W / 2, cardY + 118);
     ctx.fillStyle = "#3a2438";
     ctx.font = "900 50px sans-serif";
     var titleLines = wrapText(ctx, spec.title || spec.name || "",
@@ -415,7 +415,7 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#c2185b";
     ctx.font = "800 " + (gridMode ? 36 : 40) + "px sans-serif";
-    ctx.fillText(spec.kicker || "推し活管理アプリ", W / 2,
+    ctx.fillText(spec.kicker || "チェキポケ", W / 2,
       cardY + (gridMode ? 62 : 78));
 
     var cursorY = cardY + (gridMode ? 88 : 118); // 次の要素の上端
@@ -653,7 +653,7 @@
         setStatus(forSave && isIOS
           ? "共有シートで「画像を保存」を選んでください。"
           : "共有シートを開いています…");
-        navigator.share({ files: [file], title: "推し活管理アプリ" })
+        navigator.share({ files: [file], title: "チェキポケ" })
           .then(function () { setStatus(""); })
           .catch(function (err) {
             if (err && err.name === "AbortError") { setStatus(""); return; }

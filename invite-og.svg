@@ -13,7 +13,7 @@
   <line x1="880" y1="120" x2="880" y2="510" stroke="#f9a8d4" stroke-width="5" stroke-dasharray="14 14"/>
   <text x="150" y="205" font-family="sans-serif" font-size="34" font-weight="700" letter-spacing="10" fill="#db2777">INVITATION</text>
   <text x="150" y="300" font-family="sans-serif" font-size="76" font-weight="900" fill="#3a2438">テストユーザー招待券</text>
-  <text x="150" y="385" font-family="sans-serif" font-size="40" font-weight="700" fill="#6b5468">推し活管理アプリ（ベータ版）</text>
+  <text x="150" y="385" font-family="sans-serif" font-size="40" font-weight="700" fill="#6b5468">チェキポケ（ベータ版）</text>
   <text x="150" y="455" font-family="sans-serif" font-size="30" font-weight="600" fill="#9b8296">タップして招待券を開いてください</text>
   <path d="M995 375c-58-42-87-72-87-108 0-27 20-45 45-45 18 0 34 9 42 25 8-16 24-25 42-25 25 0 45 18 45 45 0 36-29 66-87 108z" fill="#ec4899"/>
   <text x="995" y="470" text-anchor="middle" font-family="sans-serif" font-size="28" font-weight="800" fill="#db2777">BETA</text>

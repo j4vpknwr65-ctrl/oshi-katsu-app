@@ -1,19 +1,25 @@
 {
   "background_color": "#fffafc",
-  "description": "推し活管理アプリ（ベータ版）。チェキ・予定・チケット・ポーズガチャ・おみくじを管理する推し活アプリ。データは端末に保存されます。",
+  "description": "チェキポケ（ベータ版）。チェキ・予定・チケット・ポーズガチャ・おみくじを管理する推し活アプリ。データは端末に保存されます。",
   "display": "standalone",
   "icons": [
     {
       "purpose": "any",
       "sizes": "any",
-      "src": "icon.svg",
+      "src": "icon.svg?v=43",
+      "type": "image/svg+xml"
+    },
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "logo.svg?v=43",
       "type": "image/svg+xml"
     }
   ],
   "lang": "ja",
-  "name": "推し活管理アプリ（ベータ版）",
+  "name": "チェキポケ（ベータ版）",
   "scope": "./",
-  "short_name": "推し活β",
+  "short_name": "チェキポケ",
   "start_url": "./",
   "theme_color": "#fffafc"
 }
