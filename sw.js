@@ -1,9 +1,9 @@
 // 推し活管理アプリ（ベータ版） GitHub Pages版 service worker
-const CACHE = "oshi-katsu-v38";
+const CACHE = "oshi-katsu-v39";
 const CACHE_PREFIX = "oshi-katsu-";
 const SHELL = ["./", "./index.html", "./about.html", "./privacy.html", "./terms.html", "./invite.html", "./invite-og.svg",
   "./manifest.webmanifest", "./icon.svg",
-  "./assets/app.css?v=38", "./assets/app.js?v=38", "./assets/gcal.js?v=38", "./assets/img-rewrite.js?v=38", "./assets/onboarding.js?v=38", "./assets/ux-fixes.js?v=38", "./assets/features.js?v=38", "./assets/analytics.js?v=38", "./assets/login-venue.js?v=38", "./assets/venues-data.json?v=38"];
+  "./assets/app.css?v=39", "./assets/app.js?v=39", "./assets/gcal.js?v=39", "./assets/img-rewrite.js?v=39", "./assets/onboarding.js?v=39", "./assets/ux-fixes.js?v=39", "./assets/features.js?v=39", "./assets/analytics.js?v=39", "./assets/login-venue.js?v=39", "./assets/venues-data.json?v=39"];
 
 self.addEventListener("install", (e) => {
   // Cache each shell file individually so one failure (e.g. a file that

@@ -184,10 +184,17 @@
     return s;
   }
   // 画像を枠いっぱいに切り取って描く（object-fit: cover 相当）。
+  function imageSize(img) {
+    return {
+      w: (img && (img.naturalWidth || img.width)) || 1,
+      h: (img && (img.naturalHeight || img.height)) || 1
+    };
+  }
   function drawCover(ctx, img, x, y, w, h) {
-    var scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    var size = imageSize(img);
+    var scale = Math.max(w / size.w, h / size.h);
     var sw = w / scale, sh = h / scale;
-    var sx = (img.naturalWidth - sw) / 2, sy = (img.naturalHeight - sh) / 2;
+    var sx = (size.w - sw) / 2, sy = (size.h - sh) / 2;
     ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
   }
   // 端末内の画像（data:／blob:）だけを読み込む。外部URLは使わない
@@ -201,31 +208,71 @@
       img.src = src;
     });
   }
+  // 全数コラージュ用。原寸画像を同時に保持せず、1枚ずつ読み込んで
+  // 小さなCanvasへ縮小してから次へ進む（134枚でもメモリを抑える）。
+  function loadShareThumbnail(src, maxSize) {
+    return loadShareImage(src).then(function (img) {
+      if (!img) return null;
+      var size = imageSize(img);
+      var scale = Math.min(1, maxSize / Math.max(size.w, size.h));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(size.w * scale));
+      canvas.height = Math.max(1, Math.round(size.h * scale));
+      var ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      try { img.src = ""; } catch (e) {}
+      return canvas;
+    });
+  }
+  function loadCollageThumbnails(urls) {
+    var maxSize = urls.length > 60 ? 128 : urls.length > 20 ? 160 : 240;
+    var out = [];
+    var chain = Promise.resolve();
+    urls.forEach(function (src) {
+      chain = chain.then(function () {
+        return loadShareThumbnail(src, maxSize).then(function (thumb) {
+          out.push(thumb);
+        });
+      });
+    });
+    return chain.then(function () { return out; });
+  }
   // チェキ風の白フチフレームで1枚描く（中心 cx,cy・幅 w・回転 rot）。
   // 横向きチェキは横長のフレームにして、左右が切り取られないようにする。
   function drawChekiFrame(ctx, img, cx, cy, w, rot) {
-    var landscape = img.naturalWidth > img.naturalHeight * 1.02;
-    var h = landscape ? w * 0.78 : w * 1.24, pad = w * 0.07;
+    var size = imageSize(img);
+    var landscape = img && size.w > size.h * 1.02;
+    var h = landscape ? w * 0.78 : w * 1.24, pad = Math.max(2, w * 0.07);
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(rot);
+    ctx.rotate(rot || 0);
     ctx.shadowColor = "rgba(58,20,50,0.35)";
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 10;
+    ctx.shadowBlur = w < 110 ? 6 : 24;
+    ctx.shadowOffsetY = w < 110 ? 3 : 10;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(-w / 2, -h / 2, w, h);
     ctx.shadowColor = "transparent";
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
-    drawCover(ctx, img, -w / 2 + pad, -h / 2 + pad, w - pad * 2, h - pad * 3.4);
+    if (img) {
+      drawCover(ctx, img, -w / 2 + pad, -h / 2 + pad,
+        Math.max(1, w - pad * 2), Math.max(1, h - pad * 3.4));
+    } else {
+      // 読み込めなかった1枚も、枚数どおり枠として残す。
+      ctx.fillStyle = "#f7e8f0";
+      ctx.fillRect(-w / 2 + pad, -h / 2 + pad,
+        Math.max(1, w - pad * 2), Math.max(1, h - pad * 3.4));
+    }
     ctx.restore();
+    return h;
   }
   // spec: {kicker, title, name, group, big, sub, color, photo, collage}
   // photo は推しの写真1枚、collage は期間内チェキの配列（どちらも data URL）。
   // images は読み込み済み {photo: Image|null, collage: [Image]}。
   function drawShareImage(spec, images) {
     images = images || {};
-    var W = 1080, H = 1080;
+    var rawCollage = images.collage || [];
+    var W = 1080, H = rawCollage.length > 8 ? 1350 : 1080;
     var canvas = document.createElement("canvas");
     canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext("2d");
@@ -244,20 +291,22 @@
       ctx.beginPath(); ctx.arc(c[0], c[1], c[2], 0, Math.PI * 2); ctx.fill();
     });
     ctx.globalAlpha = 1;
-    var collage = (images.collage || []).filter(Boolean);
+    var collage = rawCollage;
     var hasPhoto = !!images.photo;
     // 中央カード（写真ありのときは少し大きくする）
-    var cardY = hasPhoto ? 170 : 230;
-    var cardH = hasPhoto ? 740 : 620;
+    var gridMode = collage.length > 8;
+    var cardY = gridMode ? 54 : hasPhoto ? 170 : 230;
+    var cardH = gridMode ? H - 108 : hasPhoto ? 740 : 620;
     ctx.fillStyle = "rgba(255,255,255,0.96)";
     roundRect(ctx, 90, cardY, W - 180, cardH, 48);
     ctx.fill();
     ctx.textAlign = "center";
     ctx.fillStyle = "#c2185b";
-    ctx.font = "800 40px sans-serif";
-    ctx.fillText(spec.kicker || "推し活管理アプリ", W / 2, cardY + 78);
+    ctx.font = "800 " + (gridMode ? 36 : 40) + "px sans-serif";
+    ctx.fillText(spec.kicker || "推し活管理アプリ", W / 2,
+      cardY + (gridMode ? 62 : 78));
 
-    var cursorY = cardY + 118; // 次の要素の上端
+    var cursorY = cardY + (gridMode ? 88 : 118); // 次の要素の上端
     if (hasPhoto) {
       // 推しの写真（角丸・推しカラーの枠）
       var pw = 250, ph = 250, px = (W - pw) / 2, py = cursorY;
@@ -290,31 +339,61 @@
       cursorY += 30;
     } else {
       ctx.fillStyle = "#3a2438";
-      ctx.font = "900 58px sans-serif";
+      ctx.font = "900 " + (gridMode ? 50 : 58) + "px sans-serif";
       var titleLines = wrapText(ctx, spec.title || "", W - 300).slice(0, 2);
       titleLines.forEach(function (line, i) {
-        ctx.fillText(line, W / 2, cursorY + 48 + i * 72);
+        ctx.fillText(line, W / 2,
+          cursorY + (gridMode ? 42 : 48) + i * (gridMode ? 60 : 72));
       });
-      cursorY += 48 + titleLines.length * 72;
+      cursorY += (gridMode ? 42 : 48) +
+        titleLines.length * (gridMode ? 60 : 72);
     }
 
-    var bigY = cursorY + (hasPhoto ? 118 : 130);
+    var bigY = cursorY + (gridMode ? 92 : hasPhoto ? 118 : 130);
     ctx.fillStyle = color;
     var big = fitText(ctx, String(spec.big || ""), W - 260, "900",
-      hasPhoto ? 132 : 150, 60);
+      gridMode ? 104 : hasPhoto ? 132 : 150, 60);
     ctx.fillText(big, W / 2, bigY);
     if (spec.sub) {
       ctx.fillStyle = "#7d5a70";
-      ctx.font = "800 42px sans-serif";
+      ctx.font = "800 " + (gridMode ? 36 : 42) + "px sans-serif";
       wrapText(ctx, spec.sub, W - 300).slice(0, 2).forEach(function (line, i) {
-        ctx.fillText(line, W / 2, bigY + 72 + i * 56);
+        ctx.fillText(line, W / 2,
+          bigY + (gridMode ? 58 : 72) + i * (gridMode ? 46 : 56));
       });
     }
 
-    if (collage.length) {
-      // 期間内のチェキをフレームの周りにちりばめる（中央の文字は避ける）。
-      // 1〜2枚はカード下部の空きに大きく、3枚以上は周りに散らす。
-      var spots = collage.length <= 2
+    if (collage.length && gridMode) {
+      // 9枚以上は期間内の全チェキをグリッドに並べる。枚数に応じて
+      // 列数を決め、134枚でも全枚数が1枚の画像に入るようにする。
+      var gridX = 92, gridW = W - 184;
+      var gridY = bigY + (spec.sub ? 92 : 48);
+      var gridH = cardY + cardH - 42 - gridY;
+      var bestCols = 1, bestScore = -1;
+      for (var cols = 1; cols <= collage.length; cols++) {
+        var rowsTry = Math.ceil(collage.length / cols);
+        var cellWTry = gridW / cols, cellHTry = gridH / rowsTry;
+        // 縦チェキ（幅:高さ≒0.8）が大きく入る列数を選ぶ。
+        var score = Math.min(cellWTry / 0.8, cellHTry);
+        if (score > bestScore) { bestScore = score; bestCols = cols; }
+      }
+      var rows = Math.ceil(collage.length / bestCols);
+      var cellW = gridW / bestCols, cellH = gridH / rows;
+      collage.forEach(function (img, i) {
+        var col = i % bestCols, row = Math.floor(i / bestCols);
+        var size = imageSize(img);
+        var landscape = img && size.w > size.h * 1.02;
+        var frameW = landscape
+          ? Math.min(cellW * 0.94, cellH * 1.12)
+          : Math.min(cellW * 0.90, cellH * 0.72);
+        drawChekiFrame(ctx, img,
+          gridX + cellW * (col + 0.5), gridY + cellH * (row + 0.5),
+          Math.max(18, frameW), 0);
+      });
+    } else if (collage.length) {
+      // 8枚以下は従来どおりフレームの周りにちりばめる（全枚数表示）。
+      var visible = collage.filter(Boolean);
+      var spots = visible.length <= 2
         ? [[195, 708, 235, -0.10], [885, 708, 235, 0.10]]
         : [
           [125, 232, 195, -0.14], [955, 232, 195, 0.12],
@@ -322,10 +401,9 @@
           [112, 545, 182, 0.10], [968, 545, 182, -0.10],
           [540, 160, 168, -0.05], [308, 160, 158, 0.08]
         ];
-      var picks = collage.slice(0, spots.length);
-      picks.forEach(function (img, i) {
+      visible.forEach(function (img, i) {
         var s = spots[i];
-        drawChekiFrame(ctx, img, s[0], s[1], s[2], s[3]);
+        if (s) drawChekiFrame(ctx, img, s[0], s[1], s[2], s[3]);
       });
     }
     return canvas;
@@ -337,16 +415,31 @@
   }
   function openShareModal(spec, filename) {
     closeShareModal();
-    // 推しの写真・期間内チェキを端末内から読み込んでから描く。
-    // 読み込めない画像は外して、写真なしでも成立させる。
-    return Promise.all([
-      loadShareImage(spec.photo),
-      Promise.all((spec.collage || []).map(loadShareImage))
-    ]).then(function (loaded) {
-      return openShareModalWith(spec, filename, {
-        photo: loaded[0],
-        collage: loaded[1].filter(Boolean)
+    // 全数生成は少し時間がかかるため、先に生成中表示を出す。
+    shareModal = el("div",
+      "position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);" +
+      "display:flex;align-items:center;justify-content:center;padding:20px;" +
+      "box-sizing:border-box");
+    shareModal.setAttribute("role", "dialog");
+    shareModal.setAttribute("aria-modal", "true");
+    shareModal.setAttribute("aria-label", "シェア画像を作成中");
+    shareModal.appendChild(el("div",
+      "background:var(--surface,#fff);border-radius:24px;padding:28px 24px;" +
+      "width:100%;max-width:320px;box-sizing:border-box;text-align:center;" +
+      "font-size:15px;font-weight:900",
+      "シェア画像を作成中…"));
+    document.body.appendChild(shareModal);
+    // 推しの写真は1枚、期間内チェキは全数を1枚ずつ縮小しながら読む。
+    return loadShareImage(spec.photo).then(function (photo) {
+      return loadCollageThumbnails(spec.collage || []).then(function (collage) {
+        closeShareModal();
+        return openShareModalWith(spec, filename, {
+          photo: photo,
+          collage: collage
+        });
       });
+    }).catch(function () {
+      closeShareModal();
     });
   }
   function openShareModalWith(spec, filename, images) {
@@ -448,17 +541,12 @@
   function monthChekiCount(store, today) {
     return monthCheki(store, today).length;
   }
-  // 期間内チェキの画像URLを最大8枚。多いときは期間全体から均等に拾う。
+  // 期間内チェキの画像URLを全数返す（古い順）。
+  // 画像URLが無い・読めない分も枚数どおり枠を出すため null で残す。
   function periodChekiImages(store, prefix) {
-    var urls = periodCheki(store, prefix)
-      .map(function (m) { return m.url; })
-      .filter(function (u) { return u && /^(data:|blob:)/.test(u); });
-    if (urls.length <= 8) return urls;
-    var picked = [];
-    for (var i = 0; i < 8; i++) {
-      picked.push(urls[Math.floor(i * urls.length / 8)]);
-    }
-    return picked;
+    return periodCheki(store, prefix).slice().reverse().map(function (m) {
+      return m.url && /^(data:|blob:)/.test(m.url) ? m.url : null;
+    });
   }
   // チェキが登録されている月・年の一覧（新しい順、当月・当年を含む）。
   // 戻り値: {months: [{ym, count}], years: [{y, count}]}
@@ -540,6 +628,82 @@
   function removeCard(id) {
     var n = document.getElementById(id);
     if (n) n.remove();
+  }
+
+  var selectedShareMonth = null;
+  var selectedShareYear = null;
+  // iOS PWAでネイティブselectのピッカーが開かない／すぐ閉じる問題を避けるため、
+  // タップで開く自前の選択UI（ボタン＋一覧）を使う。
+  function periodPicker(options, selectedValue, ariaLabel, onSelect) {
+    var wrap = el("div", "flex:1;min-width:0;position:relative");
+    var current = options.filter(function (o) {
+      return o.value === selectedValue;
+    })[0] || options[0];
+    var button = el("button",
+      "width:100%;border:2px solid var(--border,#f3d7e4);cursor:pointer;" +
+      "border-radius:999px;background:var(--surface,#fff);" +
+      "color:var(--text,#3a2438);padding:11px 38px 11px 14px;font-weight:800;" +
+      "font-size:14px;min-height:48px;text-align:left;position:relative;" +
+      "white-space:nowrap;overflow:hidden;text-overflow:ellipsis",
+      current ? current.label : "");
+    button.type = "button";
+    button.dataset.value = current ? current.value : "";
+    button.setAttribute("aria-label", ariaLabel);
+    button.setAttribute("aria-haspopup", "listbox");
+    button.setAttribute("aria-expanded", "false");
+    var arrow = el("span",
+      "position:absolute;right:14px;top:50%;transform:translateY(-50%);" +
+      "pointer-events:none;font-size:12px;color:var(--dim,#7d5a70)", "▼");
+    button.appendChild(arrow);
+    var list = el("div",
+      "display:none;margin-top:8px;border:2px solid var(--border,#f3d7e4);" +
+      "border-radius:18px;background:var(--surface,#fff);padding:6px;" +
+      "max-height:240px;overflow-y:auto;box-sizing:border-box;" +
+      "box-shadow:0 10px 28px rgba(58,36,56,.16)");
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-label", ariaLabel);
+    options.forEach(function (option) {
+      var item = el("button",
+        "display:block;width:100%;border:0;cursor:pointer;border-radius:12px;" +
+        "padding:11px 12px;font-weight:800;font-size:14px;min-height:44px;" +
+        "text-align:left;background:" +
+        (current && option.value === current.value
+          ? "var(--surface-alt,#f7e8f0)" : "transparent") +
+        ";color:var(--text,#3a2438)", option.label);
+      item.type = "button";
+      item.dataset.value = option.value;
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected",
+        current && option.value === current.value ? "true" : "false");
+      item.addEventListener("click", function () {
+        button.dataset.value = option.value;
+        button.childNodes[0].nodeValue = option.label;
+        list.style.display = "none";
+        button.setAttribute("aria-expanded", "false");
+        onSelect(option.value);
+      });
+      list.appendChild(item);
+    });
+    button.addEventListener("click", function () {
+      var open = list.style.display !== "none";
+      // もう一方の期間一覧は閉じる。
+      var card = document.getElementById("features-share");
+      if (card) {
+        card.querySelectorAll("[data-period-list]").forEach(function (n) {
+          if (n !== list) n.style.display = "none";
+        });
+        card.querySelectorAll("[data-period-button]").forEach(function (n) {
+          if (n !== button) n.setAttribute("aria-expanded", "false");
+        });
+      }
+      list.style.display = open ? "none" : "block";
+      button.setAttribute("aria-expanded", open ? "false" : "true");
+    });
+    button.dataset.periodButton = "1";
+    list.dataset.periodList = "1";
+    wrap.appendChild(button);
+    wrap.appendChild(list);
+    return { wrap: wrap, button: button };
   }
 
   function renderHome(store) {
@@ -691,31 +855,30 @@
       });
       srow.appendChild(daysBtn);
       // 月・年を選んで、その期間のチェキ枚数画像を作る。
-      var selectCss = "flex:1;min-width:0;border:2px solid var(--border,#f3d7e4);" +
-        "border-radius:999px;background:var(--surface,#fff);" +
-        "color:var(--text,#3a2438);padding:11px 14px;font-weight:800;" +
-        "font-size:14px;min-height:48px";
       var periodBtnCss = "flex:none;border:0;cursor:pointer;border-radius:999px;" +
         "background:var(--surface-alt);color:var(--accent-deep);padding:12px 18px;" +
-        "font-weight:800;font-size:14px;min-height:48px";
+        "font-weight:800;font-size:14px;min-height:48px;align-self:flex-start";
       // 月選択（当月が初期値。過去の月も選べる）
-      var monthRow = el("div", "display:flex;gap:8px");
-      var monthSelect = el("select", selectCss);
-      monthSelect.setAttribute("aria-label", "チェキ画像の月を選ぶ");
-      periods.months.forEach(function (m) {
+      var monthRow = el("div", "display:flex;gap:8px;align-items:flex-start");
+      if (!periods.months.some(function (m) {
+        return m.ym === selectedShareMonth;
+      })) selectedShareMonth = today.slice(0, 7);
+      var monthPicker = periodPicker(periods.months.map(function (m) {
         var ym = m.ym.split("-");
-        var label = ym[0] + "年" + (+ym[1]) + "月（" + m.count + "枚）" +
-          (m.ym === today.slice(0, 7) ? "・今月" : "");
-        var opt = el("option", null, label);
-        opt.value = m.ym;
-        monthSelect.appendChild(opt);
+        return {
+          value: m.ym,
+          label: ym[0] + "年" + (+ym[1]) + "月（" + m.count + "枚）" +
+            (m.ym === today.slice(0, 7) ? "・今月" : "")
+        };
+      }), selectedShareMonth, "チェキ画像の月を選ぶ", function (value) {
+        selectedShareMonth = value;
       });
-      monthSelect.value = today.slice(0, 7);
+      var monthSelect = monthPicker.button;
       var monthBtn = el("button", periodBtnCss, "月の画像");
       monthBtn.type = "button";
       monthBtn.setAttribute("aria-label", "選んだ月のチェキ画像を作る");
       monthBtn.addEventListener("click", function () {
-        var ym = monthSelect.value;
+        var ym = monthSelect.dataset.value;
         var parts = ym.split("-");
         var isCurrent = ym === today.slice(0, 7);
         openShareModal({
@@ -727,26 +890,29 @@
           color: oshi.color
         }, "oshi-cheki-" + ym + ".png");
       });
-      monthRow.appendChild(monthSelect);
+      monthRow.appendChild(monthPicker.wrap);
       monthRow.appendChild(monthBtn);
       srow.appendChild(monthRow);
       // 年選択（当年が初期値。過去の年も選べる）
-      var yearRow = el("div", "display:flex;gap:8px");
-      var yearSelect = el("select", selectCss);
-      yearSelect.setAttribute("aria-label", "チェキ画像の年を選ぶ");
-      periods.years.forEach(function (y) {
-        var label = y.y + "年（" + y.count + "枚）" +
-          (y.y === today.slice(0, 4) ? "・今年" : "");
-        var opt = el("option", null, label);
-        opt.value = y.y;
-        yearSelect.appendChild(opt);
+      var yearRow = el("div", "display:flex;gap:8px;align-items:flex-start");
+      if (!periods.years.some(function (y) {
+        return y.y === selectedShareYear;
+      })) selectedShareYear = today.slice(0, 4);
+      var yearPicker = periodPicker(periods.years.map(function (y) {
+        return {
+          value: y.y,
+          label: y.y + "年（" + y.count + "枚）" +
+            (y.y === today.slice(0, 4) ? "・今年" : "")
+        };
+      }), selectedShareYear, "チェキ画像の年を選ぶ", function (value) {
+        selectedShareYear = value;
       });
-      yearSelect.value = today.slice(0, 4);
+      var yearSelect = yearPicker.button;
       var yearBtn = el("button", periodBtnCss, "年の画像");
       yearBtn.type = "button";
       yearBtn.setAttribute("aria-label", "選んだ年のチェキ画像を作る");
       yearBtn.addEventListener("click", function () {
-        var y = yearSelect.value;
+        var y = yearSelect.dataset.value;
         var isCurrent = y === today.slice(0, 4);
         openShareModal({
           kicker: isCurrent ? "今年のチェキ" : "あの年のチェキ",
@@ -757,7 +923,7 @@
           color: oshi.color
         }, "oshi-cheki-" + y + ".png");
       });
-      yearRow.appendChild(yearSelect);
+      yearRow.appendChild(yearPicker.wrap);
       yearRow.appendChild(yearBtn);
       srow.appendChild(yearRow);
       scard.appendChild(srow);
