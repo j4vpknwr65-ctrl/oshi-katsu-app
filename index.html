@@ -17,8 +17,8 @@
     <meta name="twitter:title" content="チェキポケ（ベータ版）" />
     <meta name="twitter:description" content="チェキ・写真・動画、チケット・予定、推してから何日をまとめて管理できるスマホ向け推し活アプリ（ベータ版）。" />
     <meta name="twitter:image" content="https://j4vpknwr65-ctrl.github.io/oshi-katsu-app/logo.svg" />
-    <link rel="icon" href="icon.svg?v=43" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="icon.svg?v=43" />
+    <link rel="icon" href="icon.svg?v=44" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon.svg?v=44" />
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -57,12 +57,12 @@
         #app-splash { transition: none; }
       }
     </style>
-    <link rel="stylesheet" href="assets/app.css?v=43" />
-    <script src="assets/img-rewrite.js?v=43"></script>
+    <link rel="stylesheet" href="assets/app.css?v=44" />
+    <script src="assets/img-rewrite.js?v=44"></script>
   </head>
   <body>
     <div id="app-splash" role="status" aria-live="polite" aria-label="読み込み中">
-      <img class="logo" src="logo.svg?v=43" alt="チェキポケ" width="200" height="200" decoding="async" />
+      <img class="logo" src="logo.svg?v=44" alt="チェキポケ" width="200" height="200" decoding="async" />
       <div class="name">チェキポケ（ベータ版）</div>
       <div class="msg">読み込み中…</div>
       <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -110,7 +110,7 @@
         setTimeout(hide, 6000);
       })();
     </script>
-    <script src="assets/app.js?v=43" defer></script>
+    <script src="assets/app.js?v=44" defer></script>
     <script>
       // v34緊急復旧: 補助スクリプトは本体の起動が落ち着いてから順に読み込む。
       // 起動直後に全モジュールが同時に全状態（チェキ画像込み）を読み込むと
@@ -120,7 +120,7 @@
         // 更新反映のため全アセットにバージョン付きURLを使う。
         // 【更新運用】新版公開時は sw.js の CACHE 番号と、index.html 内の
         // ?v= 番号（app.css / img-rewrite.js / app.js / 下の V）を同じ番号に上げる。
-        var V = "?v=43";
+        var V = "?v=44";
         var files = ["assets/gcal.js", "assets/onboarding.js", "assets/ux-fixes.js",
                      "assets/features.js", "assets/analytics.js", "assets/login-venue.js"]
                     .map(function (f) { return f + V; });

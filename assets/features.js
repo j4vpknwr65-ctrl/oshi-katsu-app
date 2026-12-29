@@ -267,6 +267,61 @@
     return h;
   }
 
+  // チェキポケのロゴ（icon.svg＝ポケット切り出し）。シェア画像生成時に
+  // 1回だけ読み込んでキャッシュする（起動時には読まない）。
+  var shareLogoPromise = null;
+  function loadShareLogo() {
+    if (!shareLogoPromise) {
+      // loadShareImageはdata:/blob:専用のため、同一オリジンのicon.svgは
+      // 直接読み込む。
+      shareLogoPromise = new Promise(function (resolve) {
+        var img = new Image();
+        img.onload = function () { resolve(img); };
+        img.onerror = function () { resolve(null); };
+        img.src = "icon.svg";
+      }).then(function (img) {
+        // SVGがCanvasを汚染する環境ではtoBlobが失敗するため、
+        // 小さなCanvasで試し描きして使えるか確認する。
+        if (!img) return null;
+        try {
+          var t = document.createElement("canvas");
+          t.width = 8; t.height = 8;
+          var tc = t.getContext("2d");
+          tc.drawImage(img, 0, 0, 8, 8);
+          tc.getImageData(0, 0, 1, 1);
+          return img;
+        } catch (e) { return null; }
+      });
+    }
+    return shareLogoPromise;
+  }
+  // ロゴバッジを右下に描く（白い丸みピル＋ポケットロゴ＋「チェキポケ」）。
+  // タイトル・枚数は中央〜上部にあるため邪魔しない。フッター文言は入れない。
+  function drawLogoBadge(ctx, W, H, logo) {
+    var bw = 348, bh = 104, bx = W - bw - 36, by = H - bh - 36;
+    ctx.save();
+    ctx.shadowColor = "rgba(58,20,50,0.35)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = "rgba(255,255,255,0.97)";
+    roundRect(ctx, bx, by, bw, bh, 52);
+    ctx.fill();
+    ctx.restore();
+    if (logo) {
+      ctx.save();
+      roundRect(ctx, bx + 12, by + 12, bh - 24, bh - 24, 24);
+      ctx.clip();
+      // icon.svgは正方形viewBoxのみで固有サイズがないため、全面を描く。
+      ctx.drawImage(logo, bx + 12, by + 12, bh - 24, bh - 24);
+      ctx.restore();
+    }
+    ctx.fillStyle = "#c2185b";
+    ctx.font = "900 42px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("チェキポケ", bx + bh + 4, by + bh / 2 + 15);
+    ctx.textAlign = "center";
+  }
+
   // 乱雑タイプ：グリッドの行列には並べず、画像のフレーム（外枠）に
   // 沿ってチェキを散らす。外側の輪から内側へ、位置・角度・大きさを
   // ばらつかせて置き、中央カード（タイトル・枚数）は最後に描いて
@@ -402,7 +457,9 @@
     ctx.globalAlpha = 1;
     var collage = rawCollage;
     if (layout === "scatter" && collage.length) {
-      return drawScatterShare(canvas, ctx, W, H, spec, collage, color);
+      drawScatterShare(canvas, ctx, W, H, spec, collage, color);
+      drawLogoBadge(ctx, W, H, images.logo);
+      return canvas;
     }
     var hasPhoto = !!images.photo;
     // 中央カード（写真ありのときは少し大きくする）
@@ -541,6 +598,7 @@
         if (s) drawChekiFrame(ctx, img, s[0], s[1], s[2], s[3]);
       });
     }
+    drawLogoBadge(ctx, W, H, images.logo);
     return canvas;
   }
 
@@ -572,10 +630,13 @@
     // 推しの写真は1枚、期間内チェキは全数を1枚ずつ縮小しながら読む。
     return loadShareImage(spec.photo).then(function (photo) {
       return loadCollageThumbnails(spec.collage || []).then(function (collage) {
-        closeShareModal();
-        return openShareModalWith(spec, filename, {
-          photo: photo,
-          collage: collage
+        return loadShareLogo().then(function (logo) {
+          closeShareModal();
+          return openShareModalWith(spec, filename, {
+            photo: photo,
+            collage: collage,
+            logo: logo
+          });
         });
       });
     }).catch(function () {
@@ -590,8 +651,10 @@
     // navigator.shareを呼ぶため、iOSのユーザー操作判定を失って失敗し、
     // エラーを握りつぶしていた。
     // 対策：モーダル表示時に先にBlob/File/URLを用意し、タップ時は同期的に
-    // 共有シート（iPhoneでは「画像を保存」で写真に保存）かダウンロードを
     // 発火する。失敗時は無反応にせず理由と長押し保存の案内を表示する。
+    // v44: 保存と共有の役割を分離。保存＝カメラロール保存（iOSは長押し
+    // 保存モード、PC等はダウンロード）、共有＝Instagram等への共有シート。
+    // どちらも同じ共有シートになる状態を解消した。
     var blob = null, file = null, objectUrl = null, ready = false;
     shareModal = el("div",
       "position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);" +
@@ -613,11 +676,25 @@
     box.appendChild(img);
     var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    box.appendChild(el("p",
+    var guide = el("p",
       "margin:10px 0 0;font-size:12px;font-weight:700;line-height:1.7;color:var(--dim)",
       isIOS
-        ? "「画像を保存する」を押すと共有シートが開きます。「画像を保存」を選ぶと写真に保存されます。画像の長押しでも保存できます。"
-        : "XやLINEに貼って使えます。保存できないときは画像を長押し（右クリック）して保存してください。"));
+        ? "「カメラロールに保存」は写真へ保存する案内を開きます。「共有する」はInstagramなどへ送る共有シートを開きます。"
+        : "「画像を保存する」でダウンロード、「共有する」でInstagramなどへ送れます。");
+    box.appendChild(guide);
+    // カメラロール保存モード（iOS）：Webアプリからは直接カメラロールへ
+    // 無言保存できないため、長押し保存を主導線として案内する。
+    // 共有シートとは別の画面にし、役割を分ける。
+    var saveGuide = el("div",
+      "display:none;margin-top:12px;background:var(--surface-alt,#f7e8f0);" +
+      "border-radius:16px;padding:14px;text-align:left");
+    saveGuide.appendChild(el("p",
+      "margin:0;font-size:14px;font-weight:900;line-height:1.7",
+      "上の画像を長押しして「写真に追加」を選んでください"));
+    saveGuide.appendChild(el("p",
+      "margin:6px 0 0;font-size:12px;font-weight:700;line-height:1.7;color:var(--dim)",
+      "Webアプリからは直接カメラロールへ保存できないため、この長押しが最短の保存方法です。"));
+    box.appendChild(saveGuide);
     var status = el("p",
       "margin:8px 0 0;font-size:12px;font-weight:800;line-height:1.7;" +
       "color:var(--accent-deep,#c2185b);min-height:18px", "");
@@ -645,27 +722,47 @@
       a.remove();
       setStatus("ダウンロードを開始しました。保存されない場合は画像を長押しして保存してください。");
     }
+    // 共有：Instagramなどへ送る共有シート専用。
     // タップと同期的（await/toBlobを挟まない）に呼ぶこと。iOS Safari/PWAは
     // 非同期を挟むと共有シートを開く権限（transient activation）を失う。
-    function shareNow(forSave) {
+    function shareNow() {
       if (!ready) { setStatus("画像を準備中です。少し待ってからもう一度押してください。"); return; }
       if (canShareFile()) {
-        setStatus(forSave && isIOS
-          ? "共有シートで「画像を保存」を選んでください。"
-          : "共有シートを開いています…");
+        setStatus("共有シートを開いています…");
         navigator.share({ files: [file], title: "チェキポケ" })
           .then(function () { setStatus(""); })
           .catch(function (err) {
             if (err && err.name === "AbortError") { setStatus(""); return; }
-            // 共有が使えない環境では、保存はダウンロード／長押し案内へ。
-            if (forSave && !isIOS) downloadObjectUrl();
-            else showLongPressGuide();
+            showLongPressGuide();
           });
-      } else if (forSave && !isIOS) {
-        downloadObjectUrl();
       } else {
         showLongPressGuide();
       }
+    }
+    // 保存：カメラロール（写真）への保存専用。共有シートは開かない。
+    // iOSは長押し保存モードへ切り替え、PC等はダウンロードする。
+    function saveNow() {
+      if (!ready) { setStatus("画像を準備中です。少し待ってからもう一度押してください。"); return; }
+      if (!isIOS) { downloadObjectUrl(); return; }
+      guide.style.display = "none";
+      shareBtn.style.display = "none";
+      saveBtn.style.display = "none";
+      saveGuide.style.display = "block";
+      backBtn.style.display = "block";
+      img.style.outline = "4px solid var(--accent,#ff4d8d)";
+      img.style.outlineOffset = "4px";
+      setStatus("");
+      img.scrollIntoView({ block: "center" });
+    }
+    function exitSaveMode() {
+      guide.style.display = "";
+      shareBtn.style.display = "";
+      saveBtn.style.display = "";
+      saveGuide.style.display = "none";
+      backBtn.style.display = "none";
+      img.style.outline = "";
+      img.style.outlineOffset = "";
+      setStatus("");
     }
     var shareBtn = el("button",
       "margin-top:12px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
@@ -673,17 +770,25 @@
       "font-weight:800;font-size:15px;min-height:48px", "共有する");
     shareBtn.type = "button";
     shareBtn.disabled = true;
-    shareBtn.addEventListener("click", function () { shareNow(false); });
+    shareBtn.addEventListener("click", function () { shareNow(); });
     box.appendChild(shareBtn);
     var saveBtn = el("button",
       "margin-top:8px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
       "background:var(--surface-alt,#f7e8f0);color:var(--accent-deep,#c2185b);" +
       "padding:12px;font-weight:800;font-size:15px;min-height:48px",
-      "画像を保存する");
+      isIOS ? "カメラロールに保存" : "画像を保存する");
     saveBtn.type = "button";
     saveBtn.disabled = true;
-    saveBtn.addEventListener("click", function () { shareNow(true); });
+    saveBtn.addEventListener("click", function () { saveNow(); });
     box.appendChild(saveBtn);
+    var backBtn = el("button",
+      "display:none;margin-top:8px;width:100%;border:0;cursor:pointer;" +
+      "border-radius:999px;background:var(--surface-alt,#f7e8f0);" +
+      "color:var(--accent-deep,#c2185b);padding:12px;font-weight:800;" +
+      "font-size:15px;min-height:48px", "戻る");
+    backBtn.type = "button";
+    backBtn.addEventListener("click", exitSaveMode);
+    box.appendChild(backBtn);
     box.appendChild(status);
     var closeBtn = el("button",
       "margin-top:8px;width:100%;border:0;cursor:pointer;border-radius:999px;" +
