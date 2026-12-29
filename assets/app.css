@@ -20,3 +20,15 @@ div[class~="pb-9"][class~="max-w-xs"]::after{
   background:url("../icon.svg?v=46") center/contain no-repeat;
   opacity:.55;pointer-events:none;
 }
+
+/* チェキポケ: ガチャ結果画面のバランス調整 (v52)
+   単発結果パネル aspect-[3/3.3] の中で、スタッフの顔・セリフ吹き出し・
+   カードが重ならないよう配置し直す。スタッフ画像は object-[50%_26%]、
+   SR以上（推し登場）は object-[66%_46%] で見分ける。 */
+div[class~="aspect-[3/3.3]"]{aspect-ratio:3/3.15}
+div[class~="aspect-[3/3.3]"]>div[class~="top-[17%]"]{top:74px;max-width:46%}
+div[class~="aspect-[3/3.3]"]>div[class~="gacha-card-flip"]{width:37%;max-width:142px;left:12px;bottom:12px}
+div[class~="aspect-[3/3.3]"]>span[class~="manga-sfx-pop"]{font-size:32px;right:10px;bottom:12px}
+/* スタッフ登場時（N〜R）: 顔を左上へ寄せ、吹き出しは右側の扉の前に置く */
+div[class~="aspect-[3/3.3]"]:has(>img[class~="object-[50%_26%]"])>img{object-position:50% 38%;transform:scale(1.12);transform-origin:88% 30%}
+div[class~="aspect-[3/3.3]"]:has(>img[class~="object-[50%_26%]"])>div[class~="top-[17%]"]{left:auto;right:10px;top:68px;max-width:43%}
