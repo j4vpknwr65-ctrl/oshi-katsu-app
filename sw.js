@@ -1,9 +1,9 @@
 // チェキポケ（ベータ版） GitHub Pages版 service worker
-const CACHE = "oshi-katsu-v46";
+const CACHE = "oshi-katsu-v47";
 const CACHE_PREFIX = "oshi-katsu-";
 const SHELL = ["./", "./index.html", "./about.html", "./privacy.html", "./terms.html", "./invite.html", "./invite-og.svg",
-  "./manifest.webmanifest", "./icon.svg?v=46", "./logo.svg?v=46",
-  "./assets/app.css?v=46", "./assets/app.js?v=46", "./assets/gcal.js?v=46", "./assets/img-rewrite.js?v=46", "./assets/onboarding.js?v=46", "./assets/ux-fixes.js?v=46", "./assets/features.js?v=46", "./assets/analytics.js?v=46", "./assets/login-venue.js?v=46", "./assets/venues-data.json?v=46"];
+  "./manifest.webmanifest", "./icon.svg?v=47", "./logo.svg?v=47",
+  "./assets/app.css?v=47", "./assets/app.js?v=47", "./assets/gcal.js?v=47", "./assets/img-rewrite.js?v=47", "./assets/onboarding.js?v=47", "./assets/ux-fixes.js?v=47", "./assets/features.js?v=47", "./assets/analytics.js?v=47", "./assets/login-venue.js?v=47", "./assets/venues-data.json?v=47"];
 
 self.addEventListener("install", (e) => {
   // Cache each shell file individually so one failure (e.g. a file that
