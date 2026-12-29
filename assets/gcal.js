@@ -50,13 +50,27 @@
   }
 
   /* ---------- on-device store ---------- */
-  function openDb() {
+  function openDb(version) {
     return new Promise(function (resolve, reject) {
-      var req = indexedDB.open("oshi-katsu-local", 1);
+      var req = version ? indexedDB.open("oshi-katsu-local", version)
+                        : indexedDB.open("oshi-katsu-local");
       req.onupgradeneeded = function () {
-        req.result.createObjectStore("kv");
+        if (!req.result.objectStoreNames.contains("kv")) {
+          req.result.createObjectStore("kv");
+        }
       };
-      req.onsuccess = function () { resolve(req.result); };
+      req.onsuccess = function () {
+        var db = req.result;
+        if (db.objectStoreNames.contains("kv")) {
+          db.onversionchange = function () { db.close(); };
+          resolve(db);
+        } else {
+          // ストアが欠けたDB（端末側の不整合）を、データを消さずに補修する
+          var v = db.version;
+          db.close();
+          openDb(v + 1).then(resolve, reject);
+        }
+      };
       req.onerror = function () { reject(req.error); };
     });
   }

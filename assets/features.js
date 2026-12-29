@@ -63,10 +63,21 @@
   function loadStore() {
     return new Promise(function (resolve) {
       try {
-        var req = indexedDB.open("oshi-katsu-local", 1);
-        req.onupgradeneeded = function () { req.result.createObjectStore("kv"); };
+        var req = indexedDB.open("oshi-katsu-local");
+        req.onupgradeneeded = function () {
+          if (!req.result.objectStoreNames.contains("kv")) {
+            req.result.createObjectStore("kv");
+          }
+        };
         req.onerror = function () { resolve(null); };
         req.onsuccess = function () {
+          if (!req.result.objectStoreNames.contains("kv")) {
+            // ストア欠けは補修側（app.js等）に任せ、ここでは読めない扱いにする
+            req.result.close();
+            resolve(null);
+            return;
+          }
+          req.result.onversionchange = function () { req.result.close(); };
           try {
             var get = req.result.transaction("kv", "readonly")
               .objectStore("kv").get("store-v1");

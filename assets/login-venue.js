@@ -50,11 +50,27 @@
   }
 
   /* ---------- IndexedDB ---------- */
-  function openDb() {
+  function openDb(version) {
     return new Promise(function (resolve, reject) {
-      var req = indexedDB.open("oshi-katsu-local", 1);
-      req.onupgradeneeded = function () { req.result.createObjectStore("kv"); };
-      req.onsuccess = function () { resolve(req.result); };
+      var req = version ? indexedDB.open("oshi-katsu-local", version)
+                        : indexedDB.open("oshi-katsu-local");
+      req.onupgradeneeded = function () {
+        if (!req.result.objectStoreNames.contains("kv")) {
+          req.result.createObjectStore("kv");
+        }
+      };
+      req.onsuccess = function () {
+        var db = req.result;
+        if (db.objectStoreNames.contains("kv")) {
+          db.onversionchange = function () { db.close(); };
+          resolve(db);
+        } else {
+          // ストアが欠けたDB（端末側の不整合）を、データを消さずに補修する
+          var v = db.version;
+          db.close();
+          openDb(v + 1).then(resolve, reject);
+        }
+      };
       req.onerror = function () { reject(req.error); };
     });
   }
@@ -232,6 +248,10 @@
       icon: "🙏", title: "横向きチェキ表示の不具合の\nお詫び 500pt",
       body: "横向きのチェキが縦の枠の中に小さく表示されてしまっていました。ごめんなさい。横向きは横の枠で大きく表示されるよう修正しましたので、お詫びとして500ptを進呈します。",
       aria: "横向きチェキ表示の不具合のお詫びのお知らせ", btnAria: "お詫びの500ポイントを受け取る" },
+    { lsKey: "oshi-apology-v31-done", flag: "apologyBonusV31Claimed", source: "apology-v31",
+      icon: "🙏", title: "チェキ登録の不具合の\nお詫び 500pt",
+      body: "チェキを保存するときにエラーが出て登録できない場合がありました。ごめんなさい。自動で復旧して保存できるよう修正しましたので、お詫びとして500ptを進呈します。",
+      aria: "チェキ登録の不具合のお詫びのお知らせ", btnAria: "お詫びの500ポイントを受け取る" },
   ];
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
