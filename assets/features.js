@@ -266,6 +266,110 @@
     ctx.restore();
     return h;
   }
+
+  // 乱雑タイプ：グリッドの行列には並べず、画像のフレーム（外枠）に
+  // 沿ってチェキを散らす。外側の輪から内側へ、位置・角度・大きさを
+  // ばらつかせて置き、中央カード（タイトル・枚数）は最後に描いて
+  // 読めるようにする。全数入る大きさを自動で選ぶ。
+  function scatterSeeded(i, salt) {
+    var x = Math.sin((i + 1) * 127.1 + salt * 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+  function drawScatterShare(canvas, ctx, W, H, spec, collage, color) {
+    var n = collage.length;
+    // 中央カード（タイトル・枚数）
+    var cardW = n <= 20 ? 660 : 620, cardH = n <= 8 ? 540 : 500;
+    var cardX = (W - cardW) / 2, cardY = (H - cardH) / 2;
+    // フレームに沿った輪（外側→内側）の候補点を集める。
+    function collect(w) {
+      var pts = [];
+      var step = w * 0.88;
+      for (var layer = 0; layer < 40; layer++) {
+        var x0 = w * 0.58 + layer * step, x1 = W - w * 0.58 - layer * step;
+        var y0 = w * 0.72 + layer * step, y1 = H - w * 0.72 - layer * step;
+        if (x1 - x0 < w * 0.4 || y1 - y0 < w * 0.4) break;
+        var rw = x1 - x0, rh = y1 - y0, per = 2 * (rw + rh);
+        var count = Math.max(4, Math.floor(per / (w * 1.0)));
+        var phase = scatterSeeded(layer, 7) * per;
+        for (var j = 0; j < count; j++) {
+          var d = (phase + per * j / count) % per;
+          var x, y, tx, ty; // 位置と接線方向
+          if (d < rw) { x = x0 + d; y = y0; tx = 1; ty = 0; }
+          else if (d < rw + rh) { x = x1; y = y0 + (d - rw); tx = 0; ty = 1; }
+          else if (d < 2 * rw + rh) { x = x1 - (d - rw - rh); y = y1; tx = -1; ty = 0; }
+          else { x = x0; y = y1 - (d - 2 * rw - rh); tx = 0; ty = -1; }
+          var idx = layer * 1000 + j;
+          var along = (scatterSeeded(idx, 1) - 0.5) * 2 * w * 0.16;
+          var perp = (scatterSeeded(idx, 2) - 0.5) * 2 * w * 0.14;
+          x += tx * along - ty * perp;
+          y += ty * along + tx * perp;
+          // 中央カードに中心が入り込む点は使わない（文字を隠さない）。
+          var ex = w * 0.34;
+          if (x > cardX - ex && x < cardX + cardW + ex &&
+              y > cardY - ex && y < cardY + cardH + ex) continue;
+          x = Math.max(w * 0.44, Math.min(W - w * 0.44, x));
+          y = Math.max(w * 0.58, Math.min(H - w * 0.58, y));
+          pts.push({ x: x, y: y, layer: layer });
+        }
+      }
+      return pts;
+    }
+    // 全数入る最大のチェキ幅を選ぶ。
+    var maxW = n <= 2 ? 300 : n <= 8 ? 245 : n <= 20 ? 215 :
+      n <= 60 ? 145 : 112;
+    var frameW = 36, points = [];
+    for (var w = maxW; w >= 36; w -= 2) {
+      points = collect(w);
+      if (points.length >= n) { frameW = w; break; }
+      frameW = w;
+    }
+    // 候補全体から均等に拾い、外枠から内側までまんべんなく散らす。
+    var chosen = [];
+    for (var i = 0; i < n; i++) {
+      chosen.push(points[Math.floor(i * points.length / n)]);
+    }
+    // 中央カードと文字を先に描き、チェキはカードの縁に少し重ねて
+    // 散らす（カード裏に隠れるチェキを作らない。中心はカード外に
+    // 置くので文字は読める）。
+    ctx.save();
+    ctx.shadowColor = "rgba(58,20,50,0.30)";
+    ctx.shadowBlur = 36;
+    ctx.shadowOffsetY = 12;
+    ctx.fillStyle = "rgba(255,255,255,0.97)";
+    roundRect(ctx, cardX, cardY, cardW, cardH, 48);
+    ctx.fill();
+    ctx.restore();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#c2185b";
+    ctx.font = "800 38px sans-serif";
+    ctx.fillText(spec.kicker || "推し活管理アプリ", W / 2, cardY + 118);
+    ctx.fillStyle = "#3a2438";
+    ctx.font = "900 50px sans-serif";
+    var titleLines = wrapText(ctx, spec.title || spec.name || "",
+      cardW - 70).slice(0, 2);
+    titleLines.forEach(function (line, i) {
+      ctx.fillText(line, W / 2, cardY + 192 + i * 66);
+    });
+    var bigY = cardY + 192 + titleLines.length * 66 + 118;
+    ctx.fillStyle = color;
+    var big = fitText(ctx, String(spec.big || ""), cardW - 80, "900", 118, 60);
+    ctx.fillText(big, W / 2, bigY);
+    if (spec.sub) {
+      ctx.fillStyle = "#7d5a70";
+      ctx.font = "800 38px sans-serif";
+      wrapText(ctx, spec.sub, cardW - 90).slice(0, 2).forEach(function (line, i) {
+        ctx.fillText(line, W / 2, bigY + 66 + i * 50);
+      });
+    }
+    var maxRot = n > 60 ? 0.24 : 0.36;
+    chosen.forEach(function (pt, i) {
+      if (!pt) return;
+      var size = frameW * (0.90 + scatterSeeded(i, 4) * 0.20);
+      var rot = (scatterSeeded(i, 3) - 0.5) * 2 * maxRot;
+      drawChekiFrame(ctx, collage[i], pt.x, pt.y, Math.max(18, size), rot);
+    });
+    return canvas;
+  }
   // spec: {kicker, title, name, group, big, sub, color, photo, collage}
   // photo は推しの写真1枚、collage は期間内チェキの配列（どちらも data URL）。
   // images は読み込み済み {photo: Image|null, collage: [Image]}。
@@ -297,6 +401,9 @@
     });
     ctx.globalAlpha = 1;
     var collage = rawCollage;
+    if (layout === "scatter" && collage.length) {
+      return drawScatterShare(canvas, ctx, W, H, spec, collage, color);
+    }
     var hasPhoto = !!images.photo;
     // 中央カード（写真ありのときは少し大きくする）
     var gridMode = tall;
