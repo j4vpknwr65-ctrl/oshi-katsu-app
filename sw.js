@@ -1,19 +1,21 @@
 // 推し活管理アプリ（ベータ版） GitHub Pages版 service worker
-const CACHE = "oshi-katsu-v37";
+const CACHE = "oshi-katsu-v38";
 const CACHE_PREFIX = "oshi-katsu-";
 const SHELL = ["./", "./index.html", "./about.html", "./privacy.html", "./terms.html", "./invite.html", "./invite-og.svg",
   "./manifest.webmanifest", "./icon.svg",
-  "./assets/app.css", "./assets/app.js", "./assets/gcal.js", "./assets/img-rewrite.js", "./assets/onboarding.js", "./assets/ux-fixes.js", "./assets/features.js", "./assets/analytics.js", "./assets/login-venue.js", "./assets/venues-data.json"];
+  "./assets/app.css?v=38", "./assets/app.js?v=38", "./assets/gcal.js?v=38", "./assets/img-rewrite.js?v=38", "./assets/onboarding.js?v=38", "./assets/ux-fixes.js?v=38", "./assets/features.js?v=38", "./assets/analytics.js?v=38", "./assets/login-venue.js?v=38", "./assets/venues-data.json?v=38"];
 
 self.addEventListener("install", (e) => {
   // Cache each shell file individually so one failure (e.g. a file that
   // is temporarily missing) does not abort the whole precache/install.
   e.waitUntil(
     caches.open(CACHE)
-      .then((c) => Promise.allSettled(SHELL.map((url) => c.add(url))))
-      // v34緊急: skipWaitingしない。起動中の画面を新SWへ切り替えて
-      // キャッシュを消すとiOS PWAでクラッシュ再読み込みの要因になるため、
-      // 新版は次回起動時に自然に反映させる（fetchはネットワーク優先）。
+      .then((c) => Promise.allSettled(SHELL.map((url) => c.add(new Request(url, { cache: "reload" })))))
+      // v38: skipWaitingのみ行い、clients.claimはしない。
+      // 起動中の画面は旧SWの制御のまま切り替わらず、自動リロードもしないため
+      // v31〜v34のクラッシュ経路（画面の強制切り替え）にはならない。
+      // これで次回起動時に確実に新SWが有効になる。
+      .then(() => self.skipWaiting())
   );
 });
 self.addEventListener("activate", (e) => {
@@ -53,7 +55,10 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   e.respondWith(
-    fetch(e.request)
+    // HTTPキャッシュの古いファイルを返さないよう、毎回サーバーへ再検証する。
+    // GitHub Pagesの max-age=600 で古いindex/features.jsが返り続け、
+    // 更新が実機に反映されない問題（v37）への対策。未変更なら304で済む。
+    fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" })
       .then((res) => cacheIfOk(e.request, res))
       .catch((err) => {
         // Offline fallback to the app shell is only for page
