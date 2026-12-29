@@ -254,7 +254,12 @@
     { lsKey: "oshi-apology-v31-done", flag: "apologyBonusV31Claimed", source: "apology-v31",
       icon: "🙏", title: "チェキ登録の不具合の\nお詫び 500pt",
       body: "チェキを保存するときにエラーが出て登録できない場合がありました。ごめんなさい。自動で復旧して保存できるよう修正しましたので、お詫びとして500ptを進呈します。",
-      aria: "チェキ登録の不具合のお詫びのお知らせ", btnAria: "お詫びの500ポイントを受け取る" },
+      aria: "チェキ登録の不具合のお知らせ", btnAria: "お詫びの500ポイントを受け取る" },
+    { lsKey: "oshi-apology-v35-done", flag: "apologyBonusV35Claimed", source: "apology-v35",
+      amount: 5000, requirePastTrace: true,
+      icon: "🙏", title: "アプリが開けなかった不具合の\nお詫び 5000pt",
+      body: "チェキを保存できない不具合に加え、修正の過程でアプリ自体が開けなくなる状態が続いてしまいました。ごめんなさい。開けるよう修正しましたので、お詫びとして5000ptを進呈します。",
+      aria: "アプリが開けなかった不具合のお詫びのお知らせ", btnAria: "お詫びの5000ポイントを受け取る" },
   ];
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -270,6 +275,26 @@
     if (ledger.some(function (l) { return l && l.source !== "invite"; })) return true;
     if (!store.inviteBonusClaimed && Number(store.points) !== 0) return true;
     if (lsGet("oshi-ticket-deadlines-v1") || lsGet("oshi-cheki-backup-meta")) return true;
+    return false;
+  }
+  // v35専用：判定を遅らせるため、判定前に登録しただけの新規ユーザーを
+  // 既存と誤認しないよう、今日より前の利用痕跡を必須にする。
+  function hasPastTrace(store) {
+    var today = boundaryDate();
+    var past = function (d) { return typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) && d.slice(0, 10) < today; };
+    var oldKeys = ["oshi-update-v25-done", "oshi-apology-v26-done",
+      "oshi-apology-v27-done", "oshi-apology-v29-done", "oshi-apology-v31-done"];
+    if (oldKeys.some(function (k) { return lsGet(k) === "granted"; })) return true;
+    if (lsGet("oshi-ticket-deadlines-v1") || lsGet("oshi-cheki-backup-meta")) return true;
+    if (!store) return false;
+    if (past(store.lastDailyDate)) return true;
+    if (store.loginStamp && past(store.loginStamp.lastDate)) return true;
+    var ledger = Array.isArray(store.pointsLedger) ? store.pointsLedger : [];
+    if (ledger.some(function (l) { return l && past(l.date); })) return true;
+    var media = Array.isArray(store.media) ? store.media : [];
+    if (media.some(function (m) { return m && past(m.takenDate); })) return true;
+    var plans = Array.isArray(store.plans) ? store.plans : [];
+    if (plans.some(function (pl) { return pl && (past(pl.date) || past(pl.startDate)); })) return true;
     return false;
   }
   function showUpdateBonus(cfg, next) {
@@ -296,7 +321,7 @@
     var btn = el("button",
       "margin-top:18px;width:100%;border:0;cursor:pointer;border-radius:999px;padding:15px;" +
       "background:#ff4d8d;color:#fff;font-size:16px;font-weight:900;min-height:52px;" +
-      "box-shadow:0 8px 20px rgba(255,77,141,.4)", "500ptを受け取る");
+      "box-shadow:0 8px 20px rgba(255,77,141,.4)", (cfg.amount || 500) + "ptを受け取る");
     btn.type = "button";
     btn.setAttribute("aria-label", cfg.btnAria);
     var msg = el("p", "margin:10px 0 0;font-size:13px;font-weight:800;color:#e0336f;min-height:18px", "");
@@ -316,13 +341,13 @@
           setTimeout(function () { close(); next(); }, 800);
           return;
         }
-        s.points += 500;
+        s.points += (cfg.amount || 500);
         s.pointsLedger = Array.isArray(s.pointsLedger) ? s.pointsLedger : [];
-        s.pointsLedger.push({ source: cfg.source, amount: 500, date: boundaryDate() });
+        s.pointsLedger.push({ source: cfg.source, amount: (cfg.amount || 500), date: boundaryDate() });
         s[cfg.flag] = true;
         return saveStore(s).then(function () {
           lsSet(cfg.lsKey, "granted");
-          msg.textContent = "+500pt 受け取ったよ！";
+          msg.textContent = "+" + (cfg.amount || 500) + "pt 受け取ったよ！";
           btn.textContent = "受け取り完了";
           setTimeout(function () { close(); next(); }, 1000);
         });
@@ -337,22 +362,23 @@
       if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
     }
   }
-  function maybeShowUpdateBonus(attempt, idx) {
+  function maybeShowUpdateBonus(attempt, idx, onlyOne) {
     attempt = attempt || 0;
     idx = idx || 0;
     if (idx >= BONUSES.length) { maybeShowStamp(0); return; }
     var cfg = BONUSES[idx];
-    var next = function () { maybeShowUpdateBonus(0, idx + 1); };
+    var next = onlyOne ? function () {}
+      : function () { maybeShowUpdateBonus(0, idx + 1); };
     if (lsGet(cfg.lsKey)) { next(); return; }
     // ベータ案内・招待特典のお知らせと重ねない
     if (document.querySelector('[role="dialog"][aria-label="ベータ版の案内"]') ||
         document.getElementById("oshi-invite-bonus-modal")) {
-      if (attempt < 80) setTimeout(function () { maybeShowUpdateBonus(attempt + 1, idx); }, 700);
+      if (attempt < 80) setTimeout(function () { maybeShowUpdateBonus(attempt + 1, idx, onlyOne); }, 700);
       return;
     }
     loadStore().then(function (store) {
       if (!store || typeof store.points !== "number") {
-        if (attempt < 10) setTimeout(function () { maybeShowUpdateBonus(attempt + 1, idx); }, 700);
+        if (attempt < 10) setTimeout(function () { maybeShowUpdateBonus(attempt + 1, idx, onlyOne); }, 700);
         return;
       }
       if (store[cfg.flag]) {
@@ -360,7 +386,7 @@
         next();
         return;
       }
-      if (!isExistingUser(store)) {
+      if (!isExistingUser(store) || (cfg.requirePastTrace && !hasPastTrace(store))) {
         // 新規ユーザーは対象外。以後データが増えても付与しないよう記録だけ残す
         lsSet(cfg.lsKey, "new");
         next();
@@ -528,7 +554,7 @@
 
   window.__oshiLoginVenue = {
     compute: compute, boundaryDate: boundaryDate, weekKeyOf: weekKeyOf,
-    searchVenues: searchVenues, loadVenues: loadVenues, isExistingUser: isExistingUser,
+    searchVenues: searchVenues, loadVenues: loadVenues, isExistingUser: isExistingUser, hasPastTrace: hasPastTrace,
     showStampForTest: function (state, today) {
       showStamp({ points: 0 }, compute(state, today || boundaryDate()));
     }
@@ -537,5 +563,29 @@
   /* v33緊急復旧：起動時のお詫び／スタンプ自動表示を一時停止。
      起動直後に全状態（チェキ画像込み）を読み込む経路を止め、
      v30相当の起動に戻す。判定・付与の仕組み自体は残してあり、
-     フラグも触らないため、再開しても二重付与・没収にならない。 */
+     フラグも触らないため、再開しても二重付与・没収にならない。
+     v35：お詫び5000ptだけを軽量に再開する。
+     - 受け取り済み／新規対象外の端末はlocalStorageの記録だけで
+       判定を終え、全状態を一切読み込まない。
+     - 未判定の端末でも、本体と補助スクリプトの起動が落ち着いた
+       あと（このファイル自体が遅延読み込み＋さらに5秒後）に
+       1回だけ全状態を読んで判定する。自動リロードはしない。
+     - 旧500pt（v25〜v31）とスタンプは一時停止のまま。
+       旧500pt受領済みの人は合計5500ptになるが、没収・減額はしない。 */
+  (function scheduleApologyV35() {
+    var cfg = BONUSES[BONUSES.length - 1];
+    if (lsGet(cfg.lsKey)) return; // 判定済み：全状態を読まない
+    var idx = BONUSES.length - 1;
+    function run() {
+      if (document.hidden) { setTimeout(run, 3000); return; }
+      maybeShowUpdateBonus(0, idx, true);
+    }
+    setTimeout(function () {
+      if (window.requestIdleCallback) {
+        window.requestIdleCallback(run, { timeout: 4000 });
+      } else {
+        run();
+      }
+    }, 5000);
+  })();
 })();
