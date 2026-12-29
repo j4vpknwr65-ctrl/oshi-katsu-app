@@ -239,7 +239,7 @@
   }
   // チェキ風の白フチフレームで1枚描く（中心 cx,cy・幅 w・回転 rot）。
   // 横向きチェキは横長のフレームにして、左右が切り取られないようにする。
-  function drawChekiFrame(ctx, img, cx, cy, w, rot) {
+  function drawChekiFrame(ctx, img, cx, cy, w, rot, logo) {
     var size = imageSize(img);
     var landscape = img && size.w > size.h * 1.02;
     var h = landscape ? w * 0.78 : w * 1.24, pad = Math.max(2, w * 0.07);
@@ -262,6 +262,43 @@
       ctx.fillStyle = "#f7e8f0";
       ctx.fillRect(-w / 2 + pad, -h / 2 + pad,
         Math.max(1, w - pad * 2), Math.max(1, h - pad * 3.4));
+    }
+    // 各チェキの白フチ下部（写真には被らない余白）に、小さく薄い
+    // ロゴ刻印を入れる。大きいチェキではアイコン＋「チェキポケ」文字、
+    // 小さいチェキ（134枚等）ではアイコンだけを点のように入れて
+    // フレームを汚さない。
+    var bottomH = pad * 2.4;
+    var stampY = h / 2 - bottomH / 2;
+    var iconSize = Math.min(bottomH * 0.76, w * 0.14);
+    if (iconSize >= 4) {
+      ctx.save();
+      var showText = w >= 110;
+      var fontSize = Math.max(9, Math.min(bottomH * 0.52, w * 0.085));
+      ctx.font = "800 " + fontSize + "px sans-serif";
+      var textW = showText ? ctx.measureText("チェキポケ").width : 0;
+      var gap = showText ? iconSize * 0.28 : 0;
+      var totalW = (logo ? iconSize + gap : 0) + textW;
+      var sx = w / 2 - pad * 0.7 - totalW;
+      if (logo) {
+        ctx.globalAlpha = 0.5;
+        ctx.save();
+        roundRect(ctx, sx, stampY - iconSize / 2, iconSize, iconSize,
+          iconSize * 0.28);
+        ctx.clip();
+        ctx.drawImage(logo, sx, stampY - iconSize / 2, iconSize, iconSize);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        sx += iconSize + gap;
+      }
+      if (showText) {
+        ctx.fillStyle = "rgba(194,24,91,0.55)";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("チェキポケ", sx, stampY + fontSize * 0.04);
+        ctx.textBaseline = "alphabetic";
+        ctx.textAlign = "center";
+      }
+      ctx.restore();
     }
     ctx.restore();
     return h;
@@ -330,7 +367,7 @@
     var x = Math.sin((i + 1) * 127.1 + salt * 311.7) * 43758.5453;
     return x - Math.floor(x);
   }
-  function drawScatterShare(canvas, ctx, W, H, spec, collage, color) {
+  function drawScatterShare(canvas, ctx, W, H, spec, collage, color, logo) {
     var n = collage.length;
     // 中央カード（タイトル・枚数）
     var cardW = n <= 20 ? 660 : 620, cardH = n <= 8 ? 540 : 500;
@@ -421,7 +458,7 @@
       if (!pt) return;
       var size = frameW * (0.90 + scatterSeeded(i, 4) * 0.20);
       var rot = (scatterSeeded(i, 3) - 0.5) * 2 * maxRot;
-      drawChekiFrame(ctx, collage[i], pt.x, pt.y, Math.max(18, size), rot);
+      drawChekiFrame(ctx, collage[i], pt.x, pt.y, Math.max(18, size), rot, logo);
     });
     return canvas;
   }
@@ -457,7 +494,7 @@
     ctx.globalAlpha = 1;
     var collage = rawCollage;
     if (layout === "scatter" && collage.length) {
-      drawScatterShare(canvas, ctx, W, H, spec, collage, color);
+      drawScatterShare(canvas, ctx, W, H, spec, collage, color, images.logo);
       drawLogoBadge(ctx, W, H, images.logo);
       return canvas;
     }
@@ -581,7 +618,7 @@
             ? Math.min(cellW * 0.94, cellH * 1.12)
             : Math.min(cellW * 0.90, cellH * 0.72);
         }
-        drawChekiFrame(ctx, img, cx, cy, Math.max(18, frameW), rot);
+        drawChekiFrame(ctx, img, cx, cy, Math.max(18, frameW), rot, images.logo);
       });
     } else if (collage.length) {
       // 乱雑タイプ・8枚以下はフレームの周りにちりばめる（全枚数表示）。
@@ -595,7 +632,7 @@
         ];
       collage.forEach(function (img, i) {
         var s = spots[i];
-        if (s) drawChekiFrame(ctx, img, s[0], s[1], s[2], s[3]);
+        if (s) drawChekiFrame(ctx, img, s[0], s[1], s[2], s[3], images.logo);
       });
     }
     drawLogoBadge(ctx, W, H, images.logo);
