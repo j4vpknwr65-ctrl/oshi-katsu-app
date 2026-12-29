@@ -16,6 +16,13 @@
   var LS_CLIENT_ID = "oshi-gcal-client-id";
   var LS_LAST_SYNC = "oshi-gcal-last-sync";
   var LS_ONLY_LIVE = "oshi-gcal-only-live";
+  var LS_INCLUDE_PAST = "oshi-gcal-include-past";
+  /* Sync window: today through 180 days ahead by default. With the
+     "過去のスケジュールも反映する" checkbox on, the window extends
+     180 days into the past as well (enough to pull in a season of
+     past live appearances in one sync). */
+  var PAST_DAYS = 180;
+  var FUTURE_DAYS = 180;
   var SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
   var accessToken = null;
   var busy = false;
@@ -32,6 +39,13 @@
       return localStorage.getItem(LS_ONLY_LIVE) !== "0";
     } catch (e) {
       return true;
+    }
+  }
+  function includePast() {
+    try {
+      return localStorage.getItem(LS_INCLUDE_PAST) === "1";
+    } catch (e) {
+      return false;
     }
   }
 
@@ -161,6 +175,14 @@
       /* Work schedules (サンワ) are never imported, filter or not,
          so a bulk-deleted work plan cannot come back on re-sync. */
       if (isWorkTitle(ev.title)) { skipped++; return; }
+      /* Past events are imported only when the user opted in with the
+         "過去のスケジュールも反映する" checkbox. The fetch window
+         already excludes them otherwise; this guard also covers .ics
+         files that contain old events. Plans imported earlier stay
+         either way: pruning below never removes past plans (except
+         imported work plans), so unchecking and re-syncing does not
+         delete past appearances the user already pulled in. */
+      if (!opts.includePast && ev.date < today) { skipped++; return; }
       if (opts.onlyLive && !isLiveEvent(ev, oshiNames)) { skipped++; return; }
       if (hidden[ev.date + "|" + ev.title]) { skipped++; return; }
       var times = parseOpenStart(ev.memo, ev.startTime);
@@ -339,8 +361,11 @@
     busy = true;
     setStatus("Googleの許可画面を開きます。連携したい自分のアカウントを選んで許可してください…", false);
     var today = todayJst();
-    var timeMin = new Date(addDays(today, -30) + "T00:00:00+09:00").toISOString();
-    var timeMax = new Date(addDays(today, 180) + "T23:59:59+09:00").toISOString();
+    var past = includePast();
+    var timeMin = new Date(
+      addDays(today, past ? -PAST_DAYS : 0) + "T00:00:00+09:00").toISOString();
+    var timeMax = new Date(
+      addDays(today, FUTURE_DAYS) + "T23:59:59+09:00").toISOString();
     requestToken()
       .then(function () { return apiGet("/users/me/calendarList?maxResults=250"); })
       .then(function (list) {
@@ -397,7 +422,8 @@
             throw new Error("アプリのデータを読み込めませんでした。ホームを開いてからもう一度お試しください");
           }
           var result = mergeEvents(store, events, {
-            onlyLive: onlyLive(), pruneVanished: true, prunePrefix: "gcal:"
+            onlyLive: onlyLive(), includePast: past,
+            pruneVanished: true, prunePrefix: "gcal:"
           });
           return saveStore(store).then(function () { finishSync(result, tab); });
         });
@@ -487,7 +513,11 @@
   }
   function expandIcs(rawEvents) {
     var today = todayJst();
-    var from = addDays(today, -365), to = addDays(today, 365);
+    /* Same past-window rule as Google sync: past events expand only
+       when the checkbox is on, so an .ics full of old events behaves
+       the same way as the linked calendar. */
+    var from = includePast() ? addDays(today, -PAST_DAYS) : today;
+    var to = addDays(today, 365);
     var out = [];
     rawEvents.forEach(function (ev) {
       if (!ev.title || !ev.start) return;
@@ -567,7 +597,9 @@
       if (!store || !Array.isArray(store.plans)) {
         throw new Error("アプリのデータを読み込めませんでした。ホームを開いてからもう一度お試しください");
       }
-      var result = mergeEvents(store, events, { onlyLive: onlyLive(), pruneVanished: false });
+      var result = mergeEvents(store, events, {
+        onlyLive: onlyLive(), includePast: includePast(), pruneVanished: false
+      });
       return saveStore(store).then(function () { finishSync(result, tab); });
     }).catch(function (err) {
       setStatus(err && err.message ? err.message : "取り込みに失敗しました", true);
@@ -716,6 +748,33 @@
     liveLabel.appendChild(liveCheck);
     liveLabel.appendChild(document.createTextNode("現場らしい予定だけ取り込む（仕事や日常の予定は除く）"));
     card.appendChild(liveLabel);
+
+    var pastLabel = el("label",
+      "display:flex;align-items:flex-start;gap:10px;margin-top:12px;font-weight:700;font-size:14px;cursor:pointer");
+    var pastCheck = document.createElement("input");
+    pastCheck.type = "checkbox";
+    pastCheck.checked = includePast();
+    pastCheck.style.cssText =
+      "width:20px;height:20px;flex:none;margin-top:1px;accent-color:#ff4d8d";
+    pastCheck.setAttribute("aria-label", "過去のスケジュールも反映する");
+    pastCheck.addEventListener("change", function () {
+      try {
+        localStorage.setItem(LS_INCLUDE_PAST, pastCheck.checked ? "1" : "0");
+      } catch (e) {}
+      setStatus(pastCheck.checked
+        ? "過去のスケジュールも反映する設定にしました。上のボタンでもう一度同期すると、過去" +
+          PAST_DAYS + "日分の現場の予定も取り込まれます（予定画面の「過去の予定」から見られます）。"
+        : "チェックを外しました。次からは今日以降の予定だけ同期します。取り込み済みの過去の予定は消えずに残ります。", false);
+    });
+    pastLabel.appendChild(pastCheck);
+    var pastText = el("span", "line-height:1.5");
+    pastText.appendChild(document.createTextNode("過去のスケジュールも反映する"));
+    pastText.appendChild(el("span",
+      "display:block;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
+      "チェックすると過去" + PAST_DAYS +
+      "日分の予定も取り込みます。チェックなしは今日以降の予定だけです。"));
+    pastLabel.appendChild(pastText);
+    card.appendChild(pastLabel);
     // 仕事など現場に関係ない取り込み済み予定がある場合だけ、整理用ボタンを出す
     var workNote = el("p",
       "display:none;margin:8px 0 0;font-size:12px;font-weight:700;line-height:1.6;color:var(--dim)",
