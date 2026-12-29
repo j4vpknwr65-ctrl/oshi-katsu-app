@@ -534,11 +534,8 @@
     }
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () {
-      setTimeout(maybeShowUpdateBonus, 900);
-    });
-  } else {
-    setTimeout(maybeShowUpdateBonus, 900);
-  }
+  /* v33緊急復旧：起動時のお詫び／スタンプ自動表示を一時停止。
+     起動直後に全状態（チェキ画像込み）を読み込む経路を止め、
+     v30相当の起動に戻す。判定・付与の仕組み自体は残してあり、
+     フラグも触らないため、再開しても二重付与・没収にならない。 */
 })();
